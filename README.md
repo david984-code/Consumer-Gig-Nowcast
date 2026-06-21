@@ -198,6 +198,8 @@ A free-data **consumer subsector reader** built to a consistent honest-numbers b
 - **Gig (this repo)** — NYC TLC trips → Uber Mobility GB growth (OOS r≈0.98).
 - [Airlines-Alt-Data-Nowcast](https://github.com/david984-code/Airlines-Alt-Data-Nowcast)
   — TSA throughput → carrier RPM growth (domestic carriers OOS r≈0.93–0.97).
+- [Hospitality-Alt-Data-Dashboard](https://github.com/david984-code/hospitality-alt-data-dashboard)
+  — TSA / BLS / Trends → hotel-franchisor demand (MAR/HLT/H).
 
 Recurring finding across both: free alt-data excels at *nowcasting the print* as a
 conviction input, while systematic tradeable pairs keep coming up empty — reported
