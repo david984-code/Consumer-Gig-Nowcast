@@ -31,9 +31,9 @@ robustness cut that drops the 2020 common shock.
 |---|---|---|---|---|
 | NYC Uber → **total** Trips, full | +0.97 | [+0.84, +0.99] | 28 | COVID artifact |
 | NYC Uber → **total** Trips, **ex-COVID** | −0.18 | [−0.49, +0.21] | 19 | no signal |
-| NYC Uber → **Mobility GB**, full | +0.98 | [+0.91, +0.99] | 23 | signal |
+| NYC Uber → **Mobility GB**, full | +0.99 | [+0.94, +1.00] | 27 | signal |
 | **NYC Uber → Mobility GB, ex-COVID** | **+0.85** | **[+0.76, +0.91]** | 20 | **signal ✓** |
-| NYC Lyft → Rides, full | +0.56 | [−0.60, +0.98] | 8 | underpowered |
+| NYC Lyft → Rides | −0.22 | [−0.64, +0.33] | 15 | no signal |
 
 **The finding:** total Trips fail ex-COVID (r=−0.18) because they're diluted by
 Uber **Eats**, which NYC rideshare data can't see. Bridge instead to **Mobility
@@ -46,19 +46,26 @@ before Uber prints, so lag-0 is a true pre-earnings nowcast.
 **Out-of-sample confirmation (`src/walkforward.py`).** A rolling-origin,
 expanding-window test — deseasonalization *and* the NYC→reported regression
 re-fit on the training window each step, nowcasting each quarter's print from NYC
-data known ~6 weeks earlier — holds up over **15 OOS quarters (2022Q3–2026Q1)**:
+data known ~6 weeks earlier — holds up over **19 OOS quarters (2021Q3–2026Q1)**:
 
 | OOS metric | result |
 |---|---|
-| corr(predicted, actual) | **+0.95** |
-| RMSE vs no-skill baseline | **−79%** (0.035 vs 0.162) |
-| direction hit rate | **93%** (14/15) |
+| corr(predicted, actual) | **+0.98** |
+| RMSE vs no-skill baseline | **−75%** (0.047 vs 0.191) |
+| direction hit rate | **95%** (18/19) |
 
 **Verdict: NYC dispatched-trip growth is a defensible, out-of-sample-validated
 nowcast of Uber Mobility gross-bookings growth (in-sample ex-COVID r≈0.85; OOS
-r≈0.95, 79% error reduction).** This subsector reader earns a position-sizing
-sleeve for the UBER Mobility leg of the L/S book. LYFT is not yet established
-(only 10 quarters; CI spans zero) — needs its pre-2023Q4 history.
+r≈0.98, 75% error reduction).** This subsector reader earns a position-sizing
+sleeve for the UBER Mobility leg of the L/S book.
+
+**The asymmetry — LYFT does NOT work.** With Lyft history now extended to 15
+quarters (2022Q1+, via a legacy trend-table parser), NYC Lyft trips do *not*
+track Lyft national Rides: r=−0.22, CI [−0.64, +0.33]. (The earlier r=+0.72 at
+n=8 was a small-sample fluke — caught by the bootstrap CI.) Lyft's national rides
+grow steadily while its NYC trips swing on local share/promo dynamics, so the one
+city is pure noise against the national line. **NYC is an Uber-Mobility tool, not
+a Lyft tool** — the L/S short/hedge leg needs a different Lyft signal.
 
 > Caveat: NYC trips are *volume*; Mobility GB is *dollars* (volume × price), so
 > the bridge predicts the reported $ metric, conflating volume and price. That's
@@ -100,16 +107,18 @@ python -m src.analysis       # build quarterly signal + sanity checks
 4. ✅ **Better target — SIGNAL FOUND.** NYC Uber → Mobility Gross Bookings:
       **r=+0.85 ex-COVID, CI [+0.76,+0.91], lag 0, n=20.** Defensible pre-earnings
       nowcast for UBER Mobility. This reader earns an L/S sleeve for the UBER leg.
-5. ⬜ Parse LYFT's pre-2023Q4 "5-quarter trend" table to extend history (only 10
-      quarters now → CI spans zero). Then re-test the LYFT bridge with real n.
+5. ✅ Parse LYFT's legacy trend-table format (`kpi_edgar._extract_legacy` +
+      cross-release triangulation) → Lyft history to 2022Q1 (n=15). **Re-tested:
+      LYFT bridge is null (r=−0.22, CI spans 0).** NYC works for Uber, not Lyft.
 6. ✅ Walk-forward OOS check (`walkforward.py`): rolling-origin, no look-ahead —
-      15 quarters, OOS r=+0.95, −79% RMSE vs no-skill, 93% direction hits. Holds.
-7. ⬜ **Multi-city aggregate** — add Chicago TNP (+ other open-data cities) to see
-      if the signal strengthens / generalizes beyond NYC.
-8. ⬜ Risk-overlay appendix (gate long on signal sign; deployed/total Sharpe +
+      19 quarters, OOS r=+0.98, −75% RMSE vs no-skill, 95% direction hits. Holds.
+7. ⬜ A **different LYFT signal** for the short/hedge leg (NYC is out): app-rank,
+      Trends, or a multi-city composite that averages local share noise.
+8. ⬜ **Multi-city aggregate** — add Chicago TNP to see if it sharpens the UBER
+      signal and/or rescues a rideshare read for LYFT.
+9. ⬜ Risk-overlay appendix (gate long on signal sign; deployed/total Sharpe +
       maxDD, bootstrap CIs; framed as risk overlay, not alpha), then feed the
       r≈0.85 signal-quality number to the L/S position-sizing layer.
-9. ⬜ Reframe NYC as a **share signal** (Uber vs Lyft) — the secondary read.
 
 ## Data sources (all free)
 

@@ -200,56 +200,134 @@ def _extract(url: str, metrics: dict[str, str]) -> dict[str, list[float]]:
     return found
 
 
+# Lyft's pre-2023Q4 releases used a wide multi-period TREND table instead of the
+# 3-column highlights box: a "year" header row (2021, 2022, ...) over a "period"
+# row (Total, Q1..Q4), each value triplicated by colspan. We map every column to
+# its (year, quarter) and keep only the quarterly ones.
+_LEGACY_LABELS = {"rides": "rides", "active riders": "active_riders"}
+_QSET = {"Q1", "Q2", "Q3", "Q4"}
+
+
+def _extract_legacy(url: str) -> dict[str, dict[str, float]]:
+    """Return {metric: {period: value}} from a legacy Lyft trend table."""
+    r = requests.get(url, headers=_UA, timeout=30)
+    r.raise_for_status()
+    out: dict[str, dict[str, float]] = {}
+    for tbl in pd.read_html(StringIO(r.text)):
+        flat = " ".join(map(str, tbl.values.flatten()))
+        if "Rides" not in flat or "Active Riders" not in flat:
+            continue
+        rows = [list(tbl.iloc[i]) for i in range(len(tbl))]
+        ncol = tbl.shape[1]
+        years: list[str | None] = [None] * ncol
+        periods: list[str | None] = [None] * ncol
+        for row in rows:
+            cells = [re.sub(r"\s+", " ", str(c)).strip() for c in row]
+            yr_hits = sum(bool(re.fullmatch(r"20\d\d", c.replace(".0", ""))) for c in cells)
+            pr_hits = sum(c in _QSET or c == "Total" for c in cells)
+            if yr_hits >= 2 and not any(years):
+                years = [c.replace(".0", "") if re.fullmatch(r"20\d\d", c.replace(".0", ""))
+                         else None for c in cells]
+            if pr_hits >= 2 and not any(periods):
+                periods = [c if (c in _QSET or c == "Total") else None for c in cells]
+        if not any(years) or not any(periods):
+            continue
+        for row in rows:
+            label = re.sub(r"\s+", " ", str(row[0])).strip().lower()
+            metric = _LEGACY_LABELS.get(label)
+            if not metric:
+                continue
+            pmap: dict[str, float] = {}
+            for j, v in enumerate(row):
+                if periods[j] in _QSET and years[j] and (val := _num(str(v))) is not None:
+                    pmap[f"{years[j]}{periods[j]}"] = val
+            if pmap:
+                out[metric] = pmap
+        return out
+    return out
+
+
 def _prior_period(period: str) -> str:
     y, q = int(period[:4]), int(period[-1])
     return f"{y - 1}Q{q}"
 
 
-def _next_period(period: str) -> str:
+def _seq_prior(period: str) -> str:
     y, q = int(period[:4]), int(period[-1])
-    return f"{y + 1}Q{q}"
+    return f"{y}Q{q - 1}" if q > 1 else f"{y - 1}Q4"
+
+
+def _close(a: float, b: float) -> bool:
+    return abs(a - b) < max(0.1, 0.01 * abs(a))
 
 
 def fetch(company: str) -> pd.DataFrame:
-    """Tidy long frame of reported KPIs with a year-ago overlap cross-check.
+    """Tidy long frame of reported KPIs, verified by cross-release triangulation.
 
-    Release URLs are discovered from EDGAR; columns are oriented by the known
-    per-company template (``COLMAP``). A value is ``verified`` when it
-    participates in at least one matching year-over-year overlap:
-    ``current(P)`` should equal ``year_ago(P + 1yr)``. So a given quarter's
-    current value is confirmed by the year-ago column of next year's release.
+    Every release observes several quarters: the highlights box gives the current
+    quarter, the year-ago quarter (P-4), and for Lyft the sequential-prior quarter
+    (P-1); Lyft's pre-2023Q4 trend tables give a whole run of quarters. We pool
+    all observations per (period, metric) and:
+      * ANCHOR a quarter when >=2 distinct releases agree on its value;
+      * TRUST a release once any value it reported matches an anchor;
+      * mark a quarter ``verified`` if it is anchored, or reported by a trusted
+        release. This recovers boundary quarters (latest print; legacy-only
+        quarters) that a pure >=2-agreement rule would drop, and it out-votes
+        one-off mis-parses (e.g. the 2023Q3 highlights garbage).
     """
     releases = discover(company)
     metrics = {"UBER": UBER_METRICS, "LYFT": LYFT_METRICS}[company]
     cur_idx, ya_idx = COLMAP[company]["current"], COLMAP[company]["year_ago"]
 
-    current: dict[tuple[str, str], float] = {}
-    year_ago: dict[tuple[str, str], float] = {}
-    for period, url in releases.items():
-        for metric, vals in _extract(url, metrics).items():
-            if cur_idx < len(vals):
-                current[(period, metric)] = vals[cur_idx]
-            if ya_idx < len(vals):
-                year_ago[(period, metric)] = vals[ya_idx]
+    obs: dict[tuple[str, str], list[tuple[float, str]]] = {}
 
-    def _match(a: float | None, b: float | None) -> bool:
-        return a is not None and b is not None and abs(a - b) < max(1.0, 0.01 * a)
+    def add(period: str, metric: str, value: float, url: str) -> None:
+        obs.setdefault((period, metric), []).append((value, url))
+
+    for period, url in releases.items():
+        # The highlights box is the format from 2023Q4 on (always, for Uber);
+        # running it on Lyft's older trend tables yields garbage, so gate by era.
+        if company == "UBER" or period >= "2023Q4":
+            for metric, vals in _extract(url, metrics).items():
+                if cur_idx < len(vals):
+                    add(period, metric, vals[cur_idx], url)
+                if ya_idx < len(vals):
+                    add(_prior_period(period), metric, vals[ya_idx], url)
+                if company == "LYFT" and len(vals) >= 3:  # [current, P-1, year-ago]
+                    add(_seq_prior(period), metric, vals[1], url)
+        if company == "LYFT":
+            for metric, pmap in _extract_legacy(url).items():
+                for per, val in pmap.items():
+                    add(per, metric, val, url)
+
+    def consensus(vals: list[tuple[float, str]]) -> tuple[float, int]:
+        best, best_n = vals[0][0], 0
+        for v, _ in vals:
+            n = len({u for v2, u in vals if _close(v, v2)})
+            if n > best_n:
+                best, best_n = v, n
+        return best, best_n
+
+    anchor: dict[tuple[str, str], float] = {}
+    for key, vals in obs.items():
+        val, n = consensus(vals)
+        if n >= 2:
+            anchor[key] = val
+
+    trusted = {u for key, val in anchor.items()
+               for v, u in obs[key] if _close(v, val)}
 
     rows = []
-    for (period, metric), cur in current.items():
-        back = _match(current.get((_prior_period(period), metric)),
-                      year_ago.get((period, metric)))
-        fwd = _match(cur, year_ago.get((_next_period(period), metric)))
-        rows.append(
-            {
-                "ticker": company,
-                "period": period,
-                "metric": metric,
-                "value": cur,
-                "source_url": releases[period],
-                "verified": bool(back or fwd),
-            }
+    for (period, metric), vals in obs.items():
+        val, _ = consensus(vals)
+        src = next((u for v, u in vals if _close(v, val)), vals[0][1])
+        verified = (period, metric) in anchor or any(
+            u in trusted and _close(v, val) for v, u in vals
         )
+        rows.append({
+            "ticker": company, "period": period, "metric": metric,
+            "value": val, "source_url": src, "verified": verified,
+        })
     return pd.DataFrame(rows).sort_values(["metric", "period"]).reset_index(drop=True)
 
 
