@@ -19,6 +19,8 @@ Strategy: when the point-in-time nowcast predicts above-trend Mobility growth
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 
@@ -84,51 +86,51 @@ def _stats(q: np.ndarray) -> dict:
     }
 
 
-def run() -> dict:
-    df, beta = _quarterly_returns()
-    on = df["on"].to_numpy()
-    hedged = df["hedged"].to_numpy()
-
-    deployed = hedged[on]  # only quarters we held
-    total = np.where(on, hedged, 0.0)  # incl. cash-drag quarters
-    bh = _stats(df["hedged"].to_numpy())  # always-hedged-long benchmark
-
-    rng = np.random.default_rng(0)
-    real_sharpe = _stats(total)["sharpe"]
-    k = on.sum()
+def _permutation_p(
+    on: np.ndarray, hedged: np.ndarray, real_sharpe: float, rng: np.random.Generator
+) -> float:
+    """p-value of the total Sharpe vs random signals with the same on-rate."""
+    k = int(on.sum())
     perm = np.empty(_N_PERM)
     for i in range(_N_PERM):
         mask = np.zeros(len(on), dtype=bool)
         mask[rng.choice(len(on), size=k, replace=False)] = True
         perm[i] = _stats(np.where(mask, hedged, 0.0))["sharpe"]
-    p_perm = float((perm >= real_sharpe).mean())
+    return float((perm >= real_sharpe).mean())
 
-    boot = np.empty(_N_PERM)
+
+def _bootstrap_sharpe_ci(total: np.ndarray, rng: np.random.Generator) -> list[float]:
+    """95% block-bootstrap CI for the total-Sharpe."""
     nb = int(np.ceil(len(total) / _BLOCK))
     pool = np.arange(len(total) - _BLOCK + 1)
+    boot = np.empty(_N_PERM)
     for i in range(_N_PERM):
         starts = rng.choice(pool, size=nb, replace=True)
         idx = np.concatenate([np.arange(s, s + _BLOCK) for s in starts])[: len(total)]
         boot[i] = _stats(total[idx])["sharpe"]
-    sharpe_ci = [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))]
+    return [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))]
 
+
+def run() -> dict:
+    df, beta = _quarterly_returns()
+    on = df["on"].to_numpy()
+    hedged = df["hedged"].to_numpy()
+    deployed = hedged[on]  # only quarters we held
+    total = np.where(on, hedged, 0.0)  # incl. cash-drag quarters
+    rng = np.random.default_rng(0)  # one stream: permutation first, then bootstrap
     res = {
         "beta_uber_spy": beta,
         "n_quarters": int(len(df)),
-        "n_on": int(k),
+        "n_on": int(on.sum()),
         "hit_rate_on": float((deployed > 0).mean()),
         "deployed": _stats(deployed),
         "total": _stats(total),
-        "benchmark_always": bh,
-        "permutation_p": p_perm,
-        "sharpe_ci95": sharpe_ci,
+        "benchmark_always": _stats(df["hedged"].to_numpy()),
+        "permutation_p": _permutation_p(on, hedged, _stats(total)["sharpe"], rng),
+        "sharpe_ci95": _bootstrap_sharpe_ci(total, rng),
     }
     _report(res)
-    import json
-
-    out = config.OUTPUT_DIR / "overlay.json"
-    out.write_text(json.dumps(res, indent=2))
-    print(f"\nWrote {out}")
+    (config.OUTPUT_DIR / "overlay.json").write_text(json.dumps(res, indent=2))
     return res
 
 

@@ -122,52 +122,59 @@ def _signal_series(bridge: dict) -> pd.Series:
     return trends.quarterly(bridge["ticker"])  # "trends"
 
 
+def _lag_correlations(gn: pd.Series, gr: pd.Series) -> dict:
+    """corr(signal[t], reported[t+lag]) for lag in {-1,0,1}, n>=5 only.
+
+    We report the scan for transparency but the headline is lag 0 (the
+    contemporaneous nowcast) -- picking the best lag would inflate a marginal
+    signal via multiple comparisons on a short sample.
+    """
+    lags = {}
+    for lag in (-1, 0, 1):
+        pair = pd.DataFrame({"sig": gn, "rep": gr.shift(-lag)}).dropna()
+        if len(pair) >= 5:
+            lags[lag] = (pair["sig"].corr(pair["rep"]), len(pair))
+    return lags
+
+
+def _bridge_result(bridge: dict, since, n_quarters: int, yoy_r: float, lags: dict) -> dict:
+    head_r, head_n = lags.get(0, (np.nan, 0))
+    return {
+        "label": bridge["label"],
+        "company": bridge["ticker"],
+        "signal": bridge["signal"],
+        "metric": bridge["metric"],
+        "since": since,
+        "n_quarters": int(n_quarters),
+        "yoy_levels_r": float(yoy_r),
+        "deseason_best_lag": 0,
+        "deseason_r": float(head_r) if not np.isnan(head_r) else None,
+        "deseason_n": head_n,
+        "lags": {k: (float(r), n) for k, (r, n) in lags.items()},
+    }
+
+
 def test_bridge(bridge: dict) -> dict:
-    ticker, metric = bridge["ticker"], bridge["metric"]
     since = bridge.get("since")
     sig = _signal_series(bridge)
-    rep = _reported_series(ticker, metric)
+    rep = _reported_series(bridge["ticker"], bridge["metric"])
     common = sig.index.intersection(rep.index)
     if since is not None:
         common = common[common >= since]
     sig, rep = sig.loc[common], rep.loc[common]
-
     # Foil: inflated levels-of-YoY correlation.
     yoy = pd.DataFrame({"sig": sig.pct_change(4), "rep": rep.pct_change(4)}).dropna()
     yoy_r = yoy["sig"].corr(yoy["rep"]) if len(yoy) >= 4 else np.nan
-
-    # Honest: deseasonalized QoQ growth. The HEADLINE is lag 0 (the contemporaneous
-    # nowcast: predict this quarter's print). We still report the +-1 lag scan for
-    # transparency, but do NOT pick the best lag -- that would inflate a marginal
-    # signal via multiple comparisons on a short sample.
-    gn = _deseasonalized_growth(sig)
-    gr = _deseasonalized_growth(rep)
-    lags = {}
-    for lag in (-1, 0, 1):  # signal[t] vs reported[t+lag]
-        pair = pd.DataFrame({"sig": gn, "rep": gr.shift(-lag)}).dropna()
-        if len(pair) >= 5:
-            lags[lag] = (pair["sig"].corr(pair["rep"]), len(pair))
-    head_r, head_n = lags.get(0, (np.nan, 0))
-    best = {"lag": 0, "r": head_r, "n": head_n}
-
-    res: dict[str, object] = {
-        "label": bridge["label"],
-        "company": ticker,
-        "signal": bridge["signal"],
-        "metric": metric,
-        "since": since,
-        "n_quarters": int(len(common)),
-        "yoy_levels_r": float(yoy_r),
-        "deseason_best_lag": best["lag"],
-        "deseason_r": float(best["r"]) if not np.isnan(best["r"]) else None,
-        "deseason_n": best["n"],
-        "lags": {k: (float(r), n) for k, (r, n) in lags.items()},
-    }
-    if best["n"] >= 5 and not np.isnan(best["r"]):
-        pair = pd.DataFrame({"sig": gn, "rep": gr.shift(-int(best["lag"]))}).dropna()
+    gn, gr = _deseasonalized_growth(sig), _deseasonalized_growth(rep)
+    lags = _lag_correlations(gn, gr)
+    res = _bridge_result(bridge, since, len(common), yoy_r, lags)
+    if res["deseason_n"] >= 5 and res["deseason_r"] is not None:
+        pair = pd.DataFrame({"sig": gn, "rep": gr}).dropna()  # lag-0 headline
         lo, hi, p = _block_bootstrap_ci(pair["sig"].to_numpy(), pair["rep"].to_numpy())
         res.update(
-            ci95=[float(lo), float(hi)], p_value=float(p), ci_excludes_zero=bool(lo > 0 or hi < 0)
+            ci95=[float(lo), float(hi)],
+            p_value=float(p),
+            ci_excludes_zero=bool(lo > 0 or hi < 0),
         )
     return res
 
