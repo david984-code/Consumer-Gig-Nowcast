@@ -137,11 +137,20 @@ outputs/                   # generated: nowcast_results, walkforward, overlay, .
 
 ## Run
 
+Managed with **uv** (`pyproject.toml` + `uv.lock`, pinned to Python 3.11):
+
 ```bash
-pip install -r requirements.txt
-python -m src.data.nyc_tlc   # fetch + cache NYC monthly trips
-python -m src.analysis       # build quarterly signal + sanity checks
+uv sync                          # create env from the lockfile
+uv run python -m src.data.kpi_edgar   # build verified KPI ground truth (EDGAR)
+uv run python -m src.nowcast          # bridge tests + block-bootstrap CIs
+uv run python -m src.walkforward      # OOS validation of the UBER signal
+uv run python -m src.overlay          # risk-overlay appendix
+uv run pytest                         # tests; ruff/mypy are the rest of the gate
 ```
+
+> **OneDrive note:** this repo lives under OneDrive, which can't hardlink. If `uv`
+> errors on venv creation, set `UV_LINK_MODE=copy` (or put the venv outside
+> OneDrive). A pip fallback also works: `pip install -r requirements.txt`.
 
 ## Roadmap
 
