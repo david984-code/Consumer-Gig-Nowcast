@@ -27,13 +27,19 @@ roughly-stationary read) — not levels-of-YoY, which is co-trend inflated — w
 inference by paired 2-quarter (≈6-month) block bootstrap, plus an **ex-COVID**
 robustness cut that drops the 2020 common shock.
 
-| Bridge (deseasonalized QoQ growth) | r | 95% CI | n | verdict |
+Headline is the **contemporaneous (lag-0) nowcast** — predict this quarter's
+print; we report the ±1-quarter lags for transparency but do not pick the best
+(that would inflate a marginal signal on a short sample).
+
+| Bridge (deseasonalized QoQ growth, lag 0) | r | 95% CI | n | verdict |
 |---|---|---|---|---|
 | NYC Uber → **total** Trips, full | +0.97 | [+0.84, +0.99] | 28 | COVID artifact |
-| NYC Uber → **total** Trips, **ex-COVID** | −0.18 | [−0.49, +0.21] | 19 | no signal |
+| NYC Uber → **total** Trips, **ex-COVID** | +0.00 | [−0.24, +0.50] | 20 | no signal |
 | NYC Uber → **Mobility GB**, full | +0.99 | [+0.94, +1.00] | 27 | signal |
 | **NYC Uber → Mobility GB, ex-COVID** | **+0.85** | **[+0.76, +0.91]** | 20 | **signal ✓** |
-| NYC Lyft → Rides | −0.22 | [−0.64, +0.33] | 15 | no signal |
+| NYC Lyft → Rides | −0.04 | [−0.50, +0.51] | 16 | no signal |
+| Trends "DoorDash" → DASH Total Orders | +0.36 | [−0.03, +0.61] | 20 | no signal |
+| Trends "DoorDash" → DASH Marketplace GOV | +0.45 | [+0.12, +0.68] | 20 | weak signal |
 
 **The finding:** total Trips fail ex-COVID (r=−0.18) because they're diluted by
 Uber **Eats**, which NYC rideshare data can't see. Bridge instead to **Mobility
@@ -66,6 +72,17 @@ n=8 was a small-sample fluke — caught by the bootstrap CI.) Lyft's national ri
 grow steadily while its NYC trips swing on local share/promo dynamics, so the one
 city is pure noise against the national line. **NYC is an Uber-Mobility tool, not
 a Lyft tool** — the L/S short/hedge leg needs a different Lyft signal.
+
+**DASH (the natural short leg) — KPI target built, signal still weak.** DoorDash
+has no municipal volume dataset, so we test the only free proxy, Google Trends
+"DoorDash" search interest, against reported Total Orders / Marketplace GOV
+(2021Q1–2026Q1, 21 quarters verified from EDGAR). Contemporaneous result is weak:
+GOV r=+0.45 (CI [+0.12, +0.68], just clears zero), Orders r=+0.36 (CI spans
+zero). A search proxy is *not* a reliable nowcast — nothing like UBER's
+ground-truth trip counts. (There's a suggestive 1-quarter *lead* at r≈0.5–0.6,
+but it's lag-selected on n=20 and not claimed.) **The long-UBER / short-DASH pair
+has one defended leg (UBER) and one undefended (DASH) — DASH needs a better
+signal: app-store rank, web traffic, or card-panel spend.**
 
 > Caveat: NYC trips are *volume*; Mobility GB is *dollars* (volume × price), so
 > the bridge predicts the reported $ metric, conflating volume and price. That's
@@ -107,6 +124,7 @@ config.py                # paths, cache TTL, company -> TLC base mapping
 src/data/nyc_tlc.py      # NYC TLC FHV aggregate -> monthly trips by company
 src/data/kpi_edgar.py    # reported KPIs auto-discovered + verified from SEC EDGAR
 src/data/prices.py       # UBER/SPY daily close (yfinance) for the overlay
+src/data/trends.py       # Google Trends search interest (DASH demand proxy)
 src/data/cache.py        # CSV freshness cache
 src/data/net.py          # retry/backoff policy
 src/analysis.py          # monthly -> quarterly, YoY, sanity checks
@@ -142,15 +160,17 @@ python -m src.analysis       # build quarterly signal + sanity checks
       LYFT bridge is null (r=−0.22, CI spans 0).** NYC works for Uber, not Lyft.
 6. ✅ Walk-forward OOS check (`walkforward.py`): rolling-origin, no look-ahead —
       19 quarters, OOS r=+0.98, −75% RMSE vs no-skill, 95% direction hits. Holds.
-7. ⬜ A **different LYFT signal** for the short/hedge leg (NYC is out): app-rank,
-      Trends, or a multi-city composite that averages local share noise.
-8. ⬜ **Multi-city aggregate** — add Chicago TNP to see if it sharpens the UBER
-      signal and/or rescues a rideshare read for LYFT.
-9. ✅ Risk-overlay appendix (`overlay.py`): beta-hedged, permutation control +
+7. ✅ DASH KPI target (Total Orders, Marketplace GOV, 2021Q1+, EDGAR) + first
+      free signal (Google Trends). **Weak: GOV r=+0.45, Orders not significant.**
+      Search proxy insufficient → DASH leg still undefended.
+8. ⬜ A **better DASH signal** (app-store rank, web traffic, card-panel) and a
+      **different LYFT signal** (NYC is out) to defend the short/hedge legs.
+9. ⬜ **Multi-city aggregate** — add Chicago TNP to sharpen UBER / retry LYFT.
+10. ✅ Risk-overlay appendix (`overlay.py`): beta-hedged, permutation control +
       bootstrap CI. **Not statistically established (Sharpe CI [−0.77,+0.86],
       p=0.39, n=19)** — KPI nowcast ≠ alpha; it's a conviction/positioning input,
       not a systematic sleeve. Halved max DD (suggestive, not significant).
-10. ⬜ Feed the validated nowcast to the L/S layer as a conviction input (not a
+11. ⬜ Feed the validated nowcast to the L/S layer as a conviction input (not a
       sizing knob); wire UBER Mobility nowcast onto the dashboard alongside the
       lodging reader.
 

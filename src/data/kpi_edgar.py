@@ -24,7 +24,7 @@ import config
 _UA = {"User-Agent": "David Shaltakoff research dns817@gmail.com"}
 _A = "https://www.sec.gov/Archives/edgar/data"
 _SUB = "https://data.sec.gov/submissions"
-_CIK = {"UBER": 1543151, "LYFT": 1759509}
+_CIK = {"UBER": 1543151, "LYFT": 1759509, "DASH": 1792789}
 _RELEASE_CACHE = "edgar_releases.json"  # under config.DATA_DIR
 
 # Filing month -> (fiscal quarter, year offset). These two report on a fixed
@@ -252,6 +252,49 @@ def _prior_period(period: str) -> str:
     return f"{y - 1}Q{q}"
 
 
+# DoorDash prints a trailing 5-quarter TREND table (oldest -> newest, current
+# last). We map each column back from the release period and triangulate the
+# overlaps across releases, same as Lyft's legacy table.
+_DASH_LABELS = {"Total Orders": "total_orders", "Marketplace GOV": "marketplace_gov"}
+
+
+def _extract_dash(url: str, period: str) -> dict[str, dict[str, float]]:
+    r = requests.get(url, headers=_UA, timeout=30)
+    r.raise_for_status()
+    y, q = int(period[:4]), int(period[-1])
+    out: dict[str, dict[str, float]] = {}
+    for tbl in pd.read_html(StringIO(r.text)):
+        flat = " ".join(map(str, tbl.values.flatten()))
+        if "Total Orders" not in flat or "Marketplace GOV" not in flat:
+            continue
+        for _, row in tbl.iterrows():
+            cells = [re.sub(r"\s+", " ", str(c)).strip() for c in row.values
+                     if str(c) != "nan"]
+            ded = _ordered_distinct_str(cells)
+            metric = _DASH_LABELS.get(ded[0]) if ded else None
+            if not metric:
+                continue
+            nums = [v for c in ded[1:] if (v := _num(c)) is not None and abs(v) >= 50]
+            pmap = {}
+            for k, val in enumerate(nums):
+                qq, yy = q - (len(nums) - 1 - k), y
+                while qq < 1:
+                    qq, yy = qq + 4, yy - 1
+                pmap[f"{yy}Q{qq}"] = val
+            if pmap:
+                out[metric] = pmap
+        return out
+    return out
+
+
+def _ordered_distinct_str(cells: list[str]) -> list[str]:
+    out: list[str] = []
+    for c in cells:
+        if not out or out[-1] != c:
+            out.append(c)
+    return out
+
+
 def _seq_prior(period: str) -> str:
     y, q = int(period[:4]), int(period[-1])
     return f"{y}Q{q - 1}" if q > 1 else f"{y - 1}Q4"
@@ -276,29 +319,34 @@ def fetch(company: str) -> pd.DataFrame:
         one-off mis-parses (e.g. the 2023Q3 highlights garbage).
     """
     releases = discover(company)
-    metrics = {"UBER": UBER_METRICS, "LYFT": LYFT_METRICS}[company]
-    cur_idx, ya_idx = COLMAP[company]["current"], COLMAP[company]["year_ago"]
-
     obs: dict[tuple[str, str], list[tuple[float, str]]] = {}
 
     def add(period: str, metric: str, value: float, url: str) -> None:
         obs.setdefault((period, metric), []).append((value, url))
 
-    for period, url in releases.items():
-        # The highlights box is the format from 2023Q4 on (always, for Uber);
-        # running it on Lyft's older trend tables yields garbage, so gate by era.
-        if company == "UBER" or period >= "2023Q4":
-            for metric, vals in _extract(url, metrics).items():
-                if cur_idx < len(vals):
-                    add(period, metric, vals[cur_idx], url)
-                if ya_idx < len(vals):
-                    add(_prior_period(period), metric, vals[ya_idx], url)
-                if company == "LYFT" and len(vals) >= 3:  # [current, P-1, year-ago]
-                    add(_seq_prior(period), metric, vals[1], url)
-        if company == "LYFT":
-            for metric, pmap in _extract_legacy(url).items():
+    if company == "DASH":
+        for period, url in releases.items():
+            for metric, pmap in _extract_dash(url, period).items():
                 for per, val in pmap.items():
                     add(per, metric, val, url)
+    else:
+        metrics = {"UBER": UBER_METRICS, "LYFT": LYFT_METRICS}[company]
+        cur_idx, ya_idx = COLMAP[company]["current"], COLMAP[company]["year_ago"]
+        for period, url in releases.items():
+            # Highlights box is the format from 2023Q4 on (always, for Uber);
+            # running it on Lyft's older trend tables yields garbage -> gate by era.
+            if company == "UBER" or period >= "2023Q4":
+                for metric, vals in _extract(url, metrics).items():
+                    if cur_idx < len(vals):
+                        add(period, metric, vals[cur_idx], url)
+                    if ya_idx < len(vals):
+                        add(_prior_period(period), metric, vals[ya_idx], url)
+                    if company == "LYFT" and len(vals) >= 3:  # [cur, P-1, year-ago]
+                        add(_seq_prior(period), metric, vals[1], url)
+            if company == "LYFT":
+                for metric, pmap in _extract_legacy(url).items():
+                    for per, val in pmap.items():
+                        add(per, metric, val, url)
 
     def consensus(vals: list[tuple[float, str]]) -> tuple[float, int]:
         best, best_n = vals[0][0], 0
@@ -337,17 +385,20 @@ _UNITS = {
     "mobility_gross_bookings": "usd_millions",
     "rides": "millions",
     "active_riders": "millions",
+    "total_orders": "millions",
+    "marketplace_gov": "usd_millions",
 }
 
 
 def build() -> pd.DataFrame:
-    """Fetch both companies; write only cross-check-verified rows to the CSV.
+    """Fetch all companies; write only cross-check-verified rows to the CSV.
 
-    Unverified rows (e.g. Lyft's pre-2023Q4 "5-quarter trend" table format,
-    which this parser does not yet handle) are dropped from the ground truth and
-    reported, never silently included.
+    Unverified rows (a value no other release corroborates) are dropped from the
+    ground truth and reported, never silently included.
     """
-    raw = pd.concat([fetch("UBER"), fetch("LYFT")], ignore_index=True)
+    raw = pd.concat(
+        [fetch("UBER"), fetch("LYFT"), fetch("DASH")], ignore_index=True
+    )
     dropped = raw[~raw["verified"]]
     if not dropped.empty:
         print("Dropped (failed year-ago cross-check, NOT written):")

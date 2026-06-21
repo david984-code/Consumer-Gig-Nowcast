@@ -2,6 +2,7 @@
   {
     "label": "UBER total Trips",
     "company": "UBER",
+    "signal": "nyc",
     "metric": "total_trips",
     "since": null,
     "n_quarters": 29,
@@ -33,13 +34,14 @@
   {
     "label": "UBER total Trips (ex-COVID)",
     "company": "UBER",
+    "signal": "nyc",
     "metric": "total_trips",
     "since": "2021Q1",
     "n_quarters": 21,
     "yoy_levels_r": 0.03651335892902893,
-    "deseason_best_lag": -1,
-    "deseason_r": -0.17508582413507243,
-    "deseason_n": 19,
+    "deseason_best_lag": 0,
+    "deseason_r": 0.002243971669193695,
+    "deseason_n": 20,
     "lags": {
       "-1": [
         -0.17508582413507243,
@@ -55,15 +57,16 @@
       ]
     },
     "ci95": [
-      -0.4933747117115319,
-      0.21199994423925148
+      -0.23756748683758203,
+      0.5029632188374319
     ],
-    "p_value": 0.3572,
+    "p_value": 0.4736,
     "ci_excludes_zero": false
   },
   {
     "label": "UBER Mobility GB",
     "company": "UBER",
+    "signal": "nyc",
     "metric": "mobility_gross_bookings",
     "since": null,
     "n_quarters": 28,
@@ -95,6 +98,7 @@
   {
     "label": "UBER Mobility GB (ex-COVID)",
     "company": "UBER",
+    "signal": "nyc",
     "metric": "mobility_gross_bookings",
     "since": "2021Q1",
     "n_quarters": 21,
@@ -126,13 +130,14 @@
   {
     "label": "LYFT Rides",
     "company": "LYFT",
+    "signal": "nyc",
     "metric": "rides",
     "since": null,
     "n_quarters": 17,
     "yoy_levels_r": -0.09600635030093577,
-    "deseason_best_lag": 1,
-    "deseason_r": -0.22027060166875842,
-    "deseason_n": 15,
+    "deseason_best_lag": 0,
+    "deseason_r": -0.035571511310887566,
+    "deseason_n": 16,
     "lags": {
       "-1": [
         0.08750897997515886,
@@ -148,10 +153,74 @@
       ]
     },
     "ci95": [
-      -0.6403093117442709,
-      0.32827374994516806
+      -0.49529032440819926,
+      0.5127399671837451
     ],
-    "p_value": 0.4336,
+    "p_value": 0.8496,
     "ci_excludes_zero": false
+  },
+  {
+    "label": "DASH Total Orders (Trends)",
+    "company": "DASH",
+    "signal": "trends",
+    "metric": "total_orders",
+    "since": null,
+    "n_quarters": 21,
+    "yoy_levels_r": 0.4924192375699008,
+    "deseason_best_lag": 0,
+    "deseason_r": 0.36039350434272766,
+    "deseason_n": 20,
+    "lags": {
+      "-1": [
+        -0.18606170448731335,
+        19
+      ],
+      "0": [
+        0.36039350434272766,
+        20
+      ],
+      "1": [
+        0.5132124319192677,
+        19
+      ]
+    },
+    "ci95": [
+      -0.026356964644594718,
+      0.6074851484627608
+    ],
+    "p_value": 0.0596,
+    "ci_excludes_zero": false
+  },
+  {
+    "label": "DASH Marketplace GOV (Trends)",
+    "company": "DASH",
+    "signal": "trends",
+    "metric": "marketplace_gov",
+    "since": null,
+    "n_quarters": 21,
+    "yoy_levels_r": 0.7371911851898081,
+    "deseason_best_lag": 0,
+    "deseason_r": 0.4498418692753336,
+    "deseason_n": 20,
+    "lags": {
+      "-1": [
+        -0.07597734099110762,
+        19
+      ],
+      "0": [
+        0.4498418692753336,
+        20
+      ],
+      "1": [
+        0.5985071976966091,
+        19
+      ]
+    },
+    "ci95": [
+      0.12459874767135773,
+      0.6767777634998475
+    ],
+    "p_value": 0.0228,
+    "ci_excludes_zero": true
   }
 ]

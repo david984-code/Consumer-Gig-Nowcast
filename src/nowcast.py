@@ -24,18 +24,25 @@ import pandas as pd
 import config
 
 from .analysis import nyc_quarterly
+from .data import trends
 
-# Each bridge: a NYC trip series -> a reported KPI. The Mobility-GB rows test the
-# hypothesis that total Trips were too diluted by Eats; ex-COVID rows test whether
-# anything survives once the 2020 common shock is removed.
+# Each bridge: a free signal -> a reported KPI. "nyc" bridges use NYC TLC trip
+# growth; "trends" bridges use Google search interest (the only proxy we have for
+# DoorDash, which has no municipal volume dataset).
 _BRIDGES = [
-    {"label": "UBER total Trips", "nyc": "UBER", "metric": "total_trips"},
-    {"label": "UBER total Trips (ex-COVID)", "nyc": "UBER",
+    {"label": "UBER total Trips", "signal": "nyc", "ticker": "UBER",
+     "metric": "total_trips"},
+    {"label": "UBER total Trips (ex-COVID)", "signal": "nyc", "ticker": "UBER",
      "metric": "total_trips", "since": "2021Q1"},
-    {"label": "UBER Mobility GB", "nyc": "UBER", "metric": "mobility_gross_bookings"},
-    {"label": "UBER Mobility GB (ex-COVID)", "nyc": "UBER",
+    {"label": "UBER Mobility GB", "signal": "nyc", "ticker": "UBER",
+     "metric": "mobility_gross_bookings"},
+    {"label": "UBER Mobility GB (ex-COVID)", "signal": "nyc", "ticker": "UBER",
      "metric": "mobility_gross_bookings", "since": "2021Q1"},
-    {"label": "LYFT Rides", "nyc": "LYFT", "metric": "rides"},
+    {"label": "LYFT Rides", "signal": "nyc", "ticker": "LYFT", "metric": "rides"},
+    {"label": "DASH Total Orders (Trends)", "signal": "trends", "ticker": "DASH",
+     "metric": "total_orders"},
+    {"label": "DASH Marketplace GOV (Trends)", "signal": "trends", "ticker": "DASH",
+     "metric": "marketplace_gov"},
 ]
 _N_BOOT = 5000
 _BLOCK = 2  # quarters per bootstrap block (~6 months)
@@ -88,36 +95,44 @@ def _block_bootstrap_ci(a: np.ndarray, b: np.ndarray) -> tuple[float, float, flo
     return lo, hi, p
 
 
+def _signal_series(bridge: dict) -> pd.Series:
+    if bridge["signal"] == "nyc":
+        return nyc_quarterly()[f"{bridge['ticker']}_trips"]
+    return trends.quarterly(bridge["ticker"])  # "trends"
+
+
 def test_bridge(bridge: dict) -> dict:
-    co, metric = bridge["nyc"], bridge["metric"]
+    ticker, metric = bridge["ticker"], bridge["metric"]
     since = bridge.get("since")
-    nyc = nyc_quarterly()[f"{co}_trips"]
-    rep = _reported_series(co, metric)
-    common = nyc.index.intersection(rep.index)
+    sig = _signal_series(bridge)
+    rep = _reported_series(ticker, metric)
+    common = sig.index.intersection(rep.index)
     if since is not None:
         common = common[common >= since]
-    nyc, rep = nyc.loc[common], rep.loc[common]
+    sig, rep = sig.loc[common], rep.loc[common]
 
     # Foil: inflated levels-of-YoY correlation.
-    yoy = pd.DataFrame({"nyc": nyc.pct_change(4), "rep": rep.pct_change(4)}).dropna()
-    yoy_r = yoy["nyc"].corr(yoy["rep"]) if len(yoy) >= 4 else np.nan
+    yoy = pd.DataFrame({"sig": sig.pct_change(4), "rep": rep.pct_change(4)}).dropna()
+    yoy_r = yoy["sig"].corr(yoy["rep"]) if len(yoy) >= 4 else np.nan
 
-    # Honest: deseasonalized QoQ growth, with a lead/lag scan.
-    gn = _deseasonalized_growth(nyc)
+    # Honest: deseasonalized QoQ growth. The HEADLINE is lag 0 (the contemporaneous
+    # nowcast: predict this quarter's print). We still report the +-1 lag scan for
+    # transparency, but do NOT pick the best lag -- that would inflate a marginal
+    # signal via multiple comparisons on a short sample.
+    gn = _deseasonalized_growth(sig)
     gr = _deseasonalized_growth(rep)
-    best = {"lag": 0, "r": np.nan, "n": 0}
     lags = {}
-    for lag in (-1, 0, 1):  # NYC[t] vs reported[t+lag]
-        pair = pd.DataFrame({"nyc": gn, "rep": gr.shift(-lag)}).dropna()
+    for lag in (-1, 0, 1):  # signal[t] vs reported[t+lag]
+        pair = pd.DataFrame({"sig": gn, "rep": gr.shift(-lag)}).dropna()
         if len(pair) >= 5:
-            r = pair["nyc"].corr(pair["rep"])
-            lags[lag] = (r, len(pair))
-            if np.isnan(best["r"]) or abs(r) > abs(best["r"]):
-                best = {"lag": lag, "r": r, "n": len(pair)}
+            lags[lag] = (pair["sig"].corr(pair["rep"]), len(pair))
+    head_r, head_n = lags.get(0, (np.nan, 0))
+    best = {"lag": 0, "r": head_r, "n": head_n}
 
     res: dict[str, object] = {
         "label": bridge["label"],
-        "company": co,
+        "company": ticker,
+        "signal": bridge["signal"],
         "metric": metric,
         "since": since,
         "n_quarters": int(len(common)),
@@ -128,15 +143,16 @@ def test_bridge(bridge: dict) -> dict:
         "lags": {k: (float(r), n) for k, (r, n) in lags.items()},
     }
     if best["n"] >= 5 and not np.isnan(best["r"]):
-        pair = pd.DataFrame({"nyc": gn, "rep": gr.shift(-best["lag"])}).dropna()
-        lo, hi, p = _block_bootstrap_ci(pair["nyc"].to_numpy(), pair["rep"].to_numpy())
+        pair = pd.DataFrame({"sig": gn, "rep": gr.shift(-best["lag"])}).dropna()
+        lo, hi, p = _block_bootstrap_ci(pair["sig"].to_numpy(), pair["rep"].to_numpy())
         res.update(ci95=[float(lo), float(hi)], p_value=float(p),
                    ci_excludes_zero=bool(lo > 0 or hi < 0))
     return res
 
 
 def _report(r: dict) -> None:
-    print(f"\n===== {r['label']}: NYC {r['company']} trips -> {r['metric']} =====")
+    src = "NYC trips" if r["signal"] == "nyc" else "Trends"
+    print(f"\n===== {r['label']}: {src} -> {r['company']} {r['metric']} =====")
     print(f"  overlap: n = {r['n_quarters']} quarters")
     print(f"  levels-of-YoY r        = {r['yoy_levels_r']:+.2f}   "
           f"(co-trend inflated; foil only)")

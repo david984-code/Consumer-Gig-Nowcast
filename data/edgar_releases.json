@@ -60,5 +60,29 @@
     "2025Q3": "https://www.sec.gov/Archives/edgar/data/1759509/000162828025049556/lyft-20250930xpressrelease.htm",
     "2025Q4": "https://www.sec.gov/Archives/edgar/data/1759509/000162828026006817/lyft-2025x12x31pressreleas.htm",
     "2026Q1": "https://www.sec.gov/Archives/edgar/data/1759509/000162828026032102/lyft-20260331xpressrelease.htm"
+  },
+  "DASH": {
+    "2020Q4": "https://www.sec.gov/Archives/edgar/data/1792789/000162828021003294/dashq42020ex991.htm",
+    "2021Q1": "https://www.sec.gov/Archives/edgar/data/1792789/000162828021010151/dashq12021ex991.htm",
+    "2021Q2": "https://www.sec.gov/Archives/edgar/data/1792789/000162828021016820/dashq22021ex991.htm",
+    "2021Q3": "https://www.sec.gov/Archives/edgar/data/1792789/000162828021022561/dashq32021ex991.htm",
+    "2021Q4": "https://www.sec.gov/Archives/edgar/data/1792789/000162828022002851/dashq42021ex991.htm",
+    "2022Q1": "https://www.sec.gov/Archives/edgar/data/1792789/000162828022012679/dashq12022ex991.htm",
+    "2022Q2": "https://www.sec.gov/Archives/edgar/data/1792789/000162828022021127/dashq22022ex991.htm",
+    "2022Q3": "https://www.sec.gov/Archives/edgar/data/1792789/000162828022028194/dashq32022ex991-shareholde.htm",
+    "2022Q4": "https://www.sec.gov/Archives/edgar/data/1792789/000162828023003889/dashq42022ex991.htm",
+    "2023Q1": "https://www.sec.gov/Archives/edgar/data/1792789/000162828023015716/dashq12023ex991-earningspr.htm",
+    "2023Q2": "https://www.sec.gov/Archives/edgar/data/1792789/000162828023026753/dashq22023ex991-earningspr.htm",
+    "2023Q3": "https://www.sec.gov/Archives/edgar/data/1792789/000162828023035962/dashq32023ex991-earningspr.htm",
+    "2023Q4": "https://www.sec.gov/Archives/edgar/data/1792789/000162828024005043/dashq42023ex991-pressrelea.htm",
+    "2024Q1": "https://www.sec.gov/Archives/edgar/data/1792789/000162828024019602/dashq12024ex991-pressrelea.htm",
+    "2024Q2": "https://www.sec.gov/Archives/edgar/data/1792789/000162828024034129/dashq22024ex991-pressrelea.htm",
+    "2024Q3": "https://www.sec.gov/Archives/edgar/data/1792789/000162828024044309/dashq32024ex991-pressrelea.htm",
+    "2024Q4": "https://www.sec.gov/Archives/edgar/data/1792789/000162828025004877/dashq42024ex991-pressrelea.htm",
+    "2025Q1": "https://www.sec.gov/Archives/edgar/data/1792789/000162828025022396/q12025dashex991-pressrelea.htm",
+    "2025Q2": "https://www.sec.gov/Archives/edgar/data/1792789/000179278925000011/q22025dashex991-pressrelea.htm",
+    "2025Q3": "https://www.sec.gov/Archives/edgar/data/1792789/000179278925000018/proddashex991-pressrelease.htm",
+    "2025Q4": "https://www.sec.gov/Archives/edgar/data/1792789/000179278926000012/prodq4dashex991-pressrelea.htm",
+    "2026Q1": "https://www.sec.gov/Archives/edgar/data/1792789/000179278926000036/proddashex991-pressrelease.htm"
   }
 }
