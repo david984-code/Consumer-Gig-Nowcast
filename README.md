@@ -74,17 +74,47 @@ a Lyft tool** — the L/S short/hedge leg needs a different Lyft signal.
 > **NYC data also gives a competitive/share read:** Lyft has out-grown Uber in
 > NYC four quarters running; the Uber/Lyft trip ratio compressed ~3.1x → ~2.6x.
 
+### Appendix — does trading the signal pay? (risk overlay, NOT alpha)
+
+`src/overlay.py` translates the validated nowcast into a beta-hedged overlay:
+when the point-in-time nowcast predicts above-trend Mobility growth, hold
+`UBER − β·SPY` for the quarter (β≈1.3), else flat. Honest verdict — **accurate
+KPI nowcast ≠ tradeable alpha:**
+
+| | ann. return | Sharpe | max DD |
+|---|---|---|---|
+| deployed (13/19 q) | +4.7% | 0.15 | −25% |
+| total (+ cash drag) | +3.2% | 0.13 | −25% |
+| always-long benchmark | +1.9% | 0.06 | −44% |
+
+Total-Sharpe 95% block-bootstrap CI **[−0.77, +0.86]**; permutation test vs
+random same-on-rate signals **p=0.39**. So the overlay is *not* statistically
+established at n=19. Why: NYC's full-quarter data publishes ~coincident with the
+print (so the market has already priced the strength), and the signal predicts
+growth *level*, not growth-vs-consensus. The one honest positive — it roughly
+halved max drawdown (−25% vs −44%) — is suggestive of risk-management value but
+indistinguishable from luck at this sample.
+
+**Implication for the L/S book:** the UBER Mobility nowcast is a **conviction /
+positioning input** for the discretionary view (you know the print before it
+lands), not a standalone systematic alpha sleeve — exactly the framework's
+intended role.
+
 ## Layout (mirrors the hospitality dashboard)
 
 ```
-config.py              # paths, cache TTL, company -> TLC base mapping
-src/data/nyc_tlc.py    # NYC TLC FHV aggregate -> monthly trips by company
-src/data/cache.py      # CSV freshness cache
-src/data/net.py        # retry/backoff policy
-src/analysis.py        # monthly -> quarterly, YoY, sanity checks, bridge
-data/kpi_ground_truth.csv  # reported KPIs (the prediction target)
-data/KPI_SOURCES.md        # where each KPI comes from + filling rules
-outputs/nyc_quarterly.csv  # generated quarterly signal table
+config.py                # paths, cache TTL, company -> TLC base mapping
+src/data/nyc_tlc.py      # NYC TLC FHV aggregate -> monthly trips by company
+src/data/kpi_edgar.py    # reported KPIs auto-discovered + verified from SEC EDGAR
+src/data/prices.py       # UBER/SPY daily close (yfinance) for the overlay
+src/data/cache.py        # CSV freshness cache
+src/data/net.py          # retry/backoff policy
+src/analysis.py          # monthly -> quarterly, YoY, sanity checks
+src/nowcast.py           # deseasonalized-growth bridge test + block bootstrap
+src/walkforward.py       # rolling-origin OOS validation (no look-ahead)
+src/overlay.py           # APPENDIX: beta-hedged risk-overlay study
+data/kpi_ground_truth.csv  # verified reported KPIs (the prediction target)
+outputs/                   # generated: nowcast_results, walkforward, overlay, ...
 ```
 
 ## Run
@@ -116,9 +146,13 @@ python -m src.analysis       # build quarterly signal + sanity checks
       Trends, or a multi-city composite that averages local share noise.
 8. ⬜ **Multi-city aggregate** — add Chicago TNP to see if it sharpens the UBER
       signal and/or rescues a rideshare read for LYFT.
-9. ⬜ Risk-overlay appendix (gate long on signal sign; deployed/total Sharpe +
-      maxDD, bootstrap CIs; framed as risk overlay, not alpha), then feed the
-      r≈0.85 signal-quality number to the L/S position-sizing layer.
+9. ✅ Risk-overlay appendix (`overlay.py`): beta-hedged, permutation control +
+      bootstrap CI. **Not statistically established (Sharpe CI [−0.77,+0.86],
+      p=0.39, n=19)** — KPI nowcast ≠ alpha; it's a conviction/positioning input,
+      not a systematic sleeve. Halved max DD (suggestive, not significant).
+10. ⬜ Feed the validated nowcast to the L/S layer as a conviction input (not a
+      sizing knob); wire UBER Mobility nowcast onto the dashboard alongside the
+      lodging reader.
 
 ## Data sources (all free)
 

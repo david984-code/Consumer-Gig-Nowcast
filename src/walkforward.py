@@ -35,14 +35,15 @@ def _deseason_growth(s: pd.Series, train_n: int) -> pd.Series:
     return pd.Series(np.diff(deseason), index=s.index[1:])
 
 
-def walk_forward(metric: str = "mobility_gross_bookings") -> dict:
+def oos_predictions(metric: str = "mobility_gross_bookings") -> pd.DataFrame:
+    """Point-in-time OOS nowcasts: one row per test quarter (no look-ahead)."""
     nyc = nyc_quarterly()["UBER_trips"]
     rep = _reported_series("UBER", metric)
     common = nyc.index.intersection(rep.index)
     nyc, rep = nyc.loc[common], rep.loc[common]
     n = len(common)
 
-    preds, actuals, baselines, periods = [], [], [], []
+    recs = []
     for t in range(_MIN_TRAIN, n):
         # Train on quarters [0, t); nowcast quarter t.
         gn = _deseason_growth(nyc.iloc[: t + 1], t)
@@ -51,14 +52,20 @@ def walk_forward(metric: str = "mobility_gross_bookings") -> dict:
         if len(train) < 6 or train["nyc"].std() == 0:
             continue
         b, a = np.polyfit(train["nyc"], train["rep"], 1)  # rep ~ a + b*nyc
-        nyc_now = gn.iloc[t - 1]            # growth into quarter t (known now)
-        preds.append(a + b * nyc_now)
-        actuals.append(gr.iloc[t - 1])     # actual reported growth for t
-        baselines.append(train["rep"].mean())
-        periods.append(common[t])
+        recs.append({
+            "period": common[t],
+            "pred": a + b * gn.iloc[t - 1],   # growth into quarter t (known now)
+            "actual": gr.iloc[t - 1],         # actual reported growth for t
+            "baseline": train["rep"].mean(),
+        })
+    return pd.DataFrame(recs).set_index("period")
 
-    preds, actuals = np.array(preds), np.array(actuals)
-    baselines = np.array(baselines)
+
+def walk_forward(metric: str = "mobility_gross_bookings") -> dict:
+    df = oos_predictions(metric)
+    preds, actuals = df["pred"].to_numpy(), df["actual"].to_numpy()
+    baselines = df["baseline"].to_numpy()
+    periods = list(df.index)
     oos_r = float(np.corrcoef(preds, actuals)[0, 1])
     rmse_model = float(np.sqrt(np.mean((actuals - preds) ** 2)))
     rmse_base = float(np.sqrt(np.mean((actuals - baselines) ** 2)))
