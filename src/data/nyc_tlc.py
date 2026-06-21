@@ -51,7 +51,7 @@ def _label(base_name: str) -> str | None:
 @network_retry
 def _fetch_dataset() -> pd.DataFrame:
     """Grouped pull from the Socrata dataset: company x month trip sums."""
-    params = {
+    params: dict[str, str | int] = {
         "$select": (
             "base_name,year,month,"
             "sum(total_dispatched_trips) as trips,"
