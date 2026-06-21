@@ -83,7 +83,12 @@ def _period_from_date(filing_date: str) -> str:
 
 
 def _press_release_url(cik: int, acc: str, cover_doc: str) -> str | None:
-    """The press-release exhibit = largest .htm that isn't the cover or XBRL."""
+    """The press-release exhibit = largest .htm that isn't the cover, XBRL, or deck.
+
+    The 8-K cover is excluded via ``cover_doc``; we also skip wrapper docs
+    ("form8...") and slide decks ("presentation"). We must NOT skip on a bare "8k"
+    substring -- real press releases can be named like "a8kerexhibit991...".
+    """
     idx = _get(f"{_A}/{cik}/{acc}/index.json").json()["directory"]["item"]
     best, best_size = None, -1
     for it in idx:
@@ -91,7 +96,7 @@ def _press_release_url(cik: int, acc: str, cover_doc: str) -> str | None:
         low = name.lower()
         if not low.endswith(".htm") or low.startswith("r") or name == cover_doc:
             continue
-        if "8-k" in low or "8k" in low or "form8" in low:
+        if "form8" in low or "presentation" in low:
             continue
         size = int(it.get("size", 0))
         if size > best_size:
