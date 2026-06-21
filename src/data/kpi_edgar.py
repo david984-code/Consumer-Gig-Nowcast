@@ -1,0 +1,301 @@
+"""Reported KPIs straight from SEC EDGAR earnings press releases (primary source).
+
+These are the prediction targets in ``data/kpi_ground_truth.csv``. We parse the
+operating/financial highlights tables in each quarter's 8-K Exhibit 99.1.
+
+Integrity model: each release reports the current quarter *and* the year-ago
+quarter. We extract both, then cross-check that the year-ago value in release N
+equals the current value independently parsed from release N-4. A metric is only
+written with ``verified=TRUE`` when that check passes (or there is no overlap to
+contradict it). SEC requires a declared User-Agent with contact info.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from io import StringIO
+
+import pandas as pd
+import requests
+
+import config
+
+_UA = {"User-Agent": "David Shaltakoff research dns817@gmail.com"}
+_A = "https://www.sec.gov/Archives/edgar/data"
+_SUB = "https://data.sec.gov/submissions"
+_CIK = {"UBER": 1543151, "LYFT": 1759509}
+_RELEASE_CACHE = "edgar_releases.json"  # under config.DATA_DIR
+
+# Filing month -> (fiscal quarter, year offset). These two report on a fixed
+# calendar: Q4/FY in Jan-Feb, Q1 in Apr-May, Q2 in Jul-Aug, Q3 in Oct-Nov.
+_MONTH_TO_Q = {
+    1: ("Q4", -1), 2: ("Q4", -1), 3: ("Q4", -1),
+    4: ("Q1", 0), 5: ("Q1", 0), 6: ("Q1", 0),
+    7: ("Q2", 0), 8: ("Q2", 0), 9: ("Q2", 0),
+    10: ("Q3", 0), 11: ("Q3", 0), 12: ("Q3", 0),
+}
+
+
+def _get(url: str) -> requests.Response:
+    r = requests.get(url, headers=_UA, timeout=30)
+    r.raise_for_status()
+    return r
+
+
+def _earnings_8ks(cik: int) -> list[tuple[str, str, str]]:
+    """All earnings 8-Ks (item 2.02) as (filing_date, accession, cover_doc)."""
+    j = _get(f"{_SUB}/CIK{cik:010d}.json").json()
+    blocks = [j["filings"]["recent"]]
+    for f in j["filings"].get("files", []):
+        blocks.append(_get(f"{_SUB}/{f['name']}").json())
+    out = []
+    for b in blocks:
+        for form, date, items, acc, doc in zip(
+            b["form"], b["filingDate"], b["items"],
+            b["accessionNumber"], b["primaryDocument"], strict=True,
+        ):
+            if form == "8-K" and "2.02" in items:
+                out.append((date, acc.replace("-", ""), doc))
+    return out
+
+
+def _period_from_date(filing_date: str) -> str:
+    y, m = int(filing_date[:4]), int(filing_date[5:7])
+    q, off = _MONTH_TO_Q[m]
+    return f"{y + off}{q}"
+
+
+def _press_release_url(cik: int, acc: str, cover_doc: str) -> str | None:
+    """The press-release exhibit = largest .htm that isn't the cover or XBRL."""
+    idx = _get(f"{_A}/{cik}/{acc}/index.json").json()["directory"]["item"]
+    best, best_size = None, -1
+    for it in idx:
+        name = it["name"]
+        low = name.lower()
+        if not low.endswith(".htm") or low.startswith("r") or name == cover_doc:
+            continue
+        if "8-k" in low or "8k" in low or "form8" in low:
+            continue
+        size = int(it.get("size", 0))
+        if size > best_size:
+            best, best_size = name, size
+    return f"{_A}/{cik}/{acc}/{best}" if best else None
+
+
+def discover(company: str, refresh: bool = False) -> dict[str, str]:
+    """Map period -> press-release URL for a company, cached to data/."""
+    cache_path = config.DATA_DIR / _RELEASE_CACHE
+    cached = json.loads(cache_path.read_text()) if cache_path.exists() else {}
+    if not refresh and company in cached:
+        return cached[company]
+
+    cik = _CIK[company]
+    releases: dict[str, str] = {}
+    for date, acc, doc in _earnings_8ks(cik):
+        period = _period_from_date(date)
+        if period in releases:  # keep the earliest-filed (original) release
+            continue
+        url = _press_release_url(cik, acc, doc)
+        if url:
+            releases[period] = url
+
+    cached[company] = dict(sorted(releases.items()))
+    cache_path.write_text(json.dumps(cached, indent=2))
+    return cached[company]
+
+
+# Legacy hand-verified URLs, kept as a fallback / reference for recent quarters.
+_A_ = _A
+UBER_RELEASES = {
+    "2024Q1": f"{_A}/1543151/000154315124000017/uberq124earningspressrelea.htm",
+    "2024Q2": f"{_A}/1543151/000154315124000024/uberq224earningspressrelea.htm",
+    "2024Q3": f"{_A}/1543151/000154315124000033/uberq324earningspressrelea.htm",
+    "2024Q4": f"{_A}/1543151/000154315125000004/uberq424earningspressrelea.htm",
+    "2025Q1": f"{_A}/1543151/000154315125000012/uberq125earningspressrelea.htm",
+    "2025Q2": f"{_A}/1543151/000154315125000020/uberq225earningspressrelea.htm",
+    "2025Q3": f"{_A}/1543151/000154315125000030/uberq325earningspressrelea.htm",
+    "2025Q4": f"{_A}/1543151/000154315126000011/uberq425earningspressrelea.htm",
+    "2026Q1": f"{_A}/1543151/000154315126000019/uberq126earningspressrelea.htm",
+}
+LYFT_RELEASES = {
+    "2024Q1": f"{_A}/1759509/000175950924000064/lyft-20240331xpressrelease.htm",
+    "2024Q2": f"{_A}/1759509/000175950924000096/lyft-20240630xpressrelease.htm",
+    "2024Q3": f"{_A}/1759509/000175950924000121/lyft-20240930xpressrelease.htm",
+    "2024Q4": f"{_A}/1759509/000175950925000009/lyft-2024x12x31pressreleas.htm",
+    "2025Q1": f"{_A}/1759509/000175950925000084/lyft-20250331xpressrelease.htm",
+    "2025Q2": f"{_A}/1759509/000175950925000123/lyft-20250630xpressrelease.htm",
+    "2025Q3": f"{_A}/1759509/000162828025049556/lyft-20250930xpressrelease.htm",
+    "2025Q4": f"{_A}/1759509/000162828026006817/lyft-2025x12x31pressreleas.htm",
+    "2026Q1": f"{_A}/1759509/000162828026032102/lyft-20260331xpressrelease.htm",
+}
+
+# Exact (case-insensitive) label -> canonical metric name. Exact match avoids
+# grabbing segment sub-lines (e.g. "Mobility" rows) by accident.
+UBER_METRICS = {
+    "trips": "total_trips",
+    "monthly active platform consumers (“mapcs”)": "monthly_active_platform_consumers",
+    # First "Mobility" row in the highlights = Mobility Gross Bookings (the
+    # Gross Bookings section precedes Revenue/EBITDA), isolating rideshare $.
+    "mobility": "mobility_gross_bookings",
+}
+LYFT_METRICS = {
+    "rides": "rides",
+    "active riders": "active_riders",
+}
+
+# Column layout of each company's operating-metrics rows, confirmed from the
+# filings, as indices into the row's ordered-distinct numeric values:
+#   Uber prints [year-ago, current]                       -> current=1, ya=0
+#   Lyft prints [current, sequential-prior-qtr, year-ago] -> current=0, ya=2
+COLMAP = {
+    "UBER": {"current": 1, "year_ago": 0},
+    "LYFT": {"current": 0, "year_ago": 2},
+}
+
+
+def _num(tok: str) -> float | None:
+    tok = tok.replace(",", "").replace("$", "").strip()
+    neg = tok.startswith("(") and tok.endswith(")")
+    tok = tok.strip("()%")
+    try:
+        v = float(tok)
+    except ValueError:
+        return None
+    return -v if neg else v
+
+
+def _ordered_distinct(vals: list[float]) -> list[float]:
+    out: list[float] = []
+    for v in vals:
+        if not out or out[-1] != v:
+            out.append(v)
+    return out
+
+
+def _extract(url: str, metrics: dict[str, str]) -> dict[str, list[float]]:
+    """Return {metric: [col0, col1, ...]} of ordered-distinct values per row.
+
+    Cells are duplicated by HTML colspans, so we collapse consecutive repeats;
+    the remaining sequence is the printed left-to-right column order. ``fetch``
+    indexes into it per company via ``COLMAP``.
+    """
+    r = requests.get(url, headers=_UA, timeout=30)
+    r.raise_for_status()
+    found: dict[str, list[float]] = {}
+    for tbl in pd.read_html(StringIO(r.text)):
+        tbl = tbl.dropna(axis=1, how="all").dropna(axis=0, how="all")
+        for _, row in tbl.iterrows():
+            cells = [str(c) for c in row.values if str(c) != "nan"]
+            if not cells:
+                continue
+            label = re.sub(r"\s+", " ", cells[0]).strip().lower()
+            metric = metrics.get(label)
+            if not metric or metric in found:
+                continue
+            nums = [v for c in cells[1:] if (v := _num(c)) is not None]
+            distinct = _ordered_distinct([v for v in nums if abs(v) >= 1])
+            if len(distinct) >= 2:
+                found[metric] = distinct
+    return found
+
+
+def _prior_period(period: str) -> str:
+    y, q = int(period[:4]), int(period[-1])
+    return f"{y - 1}Q{q}"
+
+
+def _next_period(period: str) -> str:
+    y, q = int(period[:4]), int(period[-1])
+    return f"{y + 1}Q{q}"
+
+
+def fetch(company: str) -> pd.DataFrame:
+    """Tidy long frame of reported KPIs with a year-ago overlap cross-check.
+
+    Release URLs are discovered from EDGAR; columns are oriented by the known
+    per-company template (``COLMAP``). A value is ``verified`` when it
+    participates in at least one matching year-over-year overlap:
+    ``current(P)`` should equal ``year_ago(P + 1yr)``. So a given quarter's
+    current value is confirmed by the year-ago column of next year's release.
+    """
+    releases = discover(company)
+    metrics = {"UBER": UBER_METRICS, "LYFT": LYFT_METRICS}[company]
+    cur_idx, ya_idx = COLMAP[company]["current"], COLMAP[company]["year_ago"]
+
+    current: dict[tuple[str, str], float] = {}
+    year_ago: dict[tuple[str, str], float] = {}
+    for period, url in releases.items():
+        for metric, vals in _extract(url, metrics).items():
+            if cur_idx < len(vals):
+                current[(period, metric)] = vals[cur_idx]
+            if ya_idx < len(vals):
+                year_ago[(period, metric)] = vals[ya_idx]
+
+    def _match(a: float | None, b: float | None) -> bool:
+        return a is not None and b is not None and abs(a - b) < max(1.0, 0.01 * a)
+
+    rows = []
+    for (period, metric), cur in current.items():
+        back = _match(current.get((_prior_period(period), metric)),
+                      year_ago.get((period, metric)))
+        fwd = _match(cur, year_ago.get((_next_period(period), metric)))
+        rows.append(
+            {
+                "ticker": company,
+                "period": period,
+                "metric": metric,
+                "value": cur,
+                "source_url": releases[period],
+                "verified": bool(back or fwd),
+            }
+        )
+    return pd.DataFrame(rows).sort_values(["metric", "period"]).reset_index(drop=True)
+
+
+_UNITS = {
+    "total_trips": "millions",
+    "monthly_active_platform_consumers": "millions",
+    "mobility_gross_bookings": "usd_millions",
+    "rides": "millions",
+    "active_riders": "millions",
+}
+
+
+def build() -> pd.DataFrame:
+    """Fetch both companies; write only cross-check-verified rows to the CSV.
+
+    Unverified rows (e.g. Lyft's pre-2023Q4 "5-quarter trend" table format,
+    which this parser does not yet handle) are dropped from the ground truth and
+    reported, never silently included.
+    """
+    raw = pd.concat([fetch("UBER"), fetch("LYFT")], ignore_index=True)
+    dropped = raw[~raw["verified"]]
+    if not dropped.empty:
+        print("Dropped (failed year-ago cross-check, NOT written):")
+        for _, r in dropped.iterrows():
+            print(f"  {r['ticker']} {r['period']} {r['metric']} = {r['value']:,.1f}")
+
+    df = raw[raw["verified"]].copy()
+    df["unit"] = df["metric"].map(_UNITS)
+    df = df[["ticker", "period", "metric", "value", "unit", "source_url", "verified"]]
+    out = config.DATA_DIR / "kpi_ground_truth.csv"
+    df.to_csv(out, index=False)
+    span = df.groupby("ticker")["period"].agg(["min", "max", "count"])
+    print(f"\nWrote {out}  ({len(df)} verified rows)")
+    print(span.to_string())
+    return df
+
+
+if __name__ == "__main__":
+    df = build()
+    for co in ("UBER", "LYFT"):
+        print(f"\n===== {co} =====")
+        sub = df[df["ticker"] == co]
+        for metric, g in sub.groupby("metric"):
+            bad = (~g["verified"]).sum()
+            flag = "OK" if bad == 0 else f"{bad} UNVERIFIED"
+            print(f"\n{metric}  [{flag}]")
+            for _, r in g.iterrows():
+                mark = "" if r["verified"] else "  <-- check"
+                print(f"  {r['period']}  {r['value']:>12,.0f}{mark}")

@@ -1,0 +1,13 @@
+{
+  "metric": "mobility_gross_bookings",
+  "n_test": 15,
+  "test_span": [
+    "2022Q3",
+    "2026Q1"
+  ],
+  "oos_r": 0.9483969584784068,
+  "rmse_model": 0.03457430754676503,
+  "rmse_baseline": 0.16234807305437526,
+  "rmse_improvement": 0.7870359229013759,
+  "direction_hit_rate": 0.9333333333333333
+}

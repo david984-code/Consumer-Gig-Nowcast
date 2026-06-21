@@ -1,0 +1,9 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+# Cached fetches are reproducible; keep the repo light.
+data/nyc_tlc_trips.csv

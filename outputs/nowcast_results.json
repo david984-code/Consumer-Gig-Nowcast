@@ -1,0 +1,157 @@
+[
+  {
+    "label": "UBER total Trips",
+    "company": "UBER",
+    "metric": "total_trips",
+    "since": null,
+    "n_quarters": 29,
+    "yoy_levels_r": 0.947430759246963,
+    "deseason_best_lag": 0,
+    "deseason_r": 0.9706876390542118,
+    "deseason_n": 28,
+    "lags": {
+      "-1": [
+        -0.3039050358913157,
+        27
+      ],
+      "0": [
+        0.9706876390542118,
+        28
+      ],
+      "1": [
+        -0.17388255400386285,
+        27
+      ]
+    },
+    "ci95": [
+      0.8367278298686414,
+      0.9914687739621326
+    ],
+    "p_value": 0.0,
+    "ci_excludes_zero": true
+  },
+  {
+    "label": "UBER total Trips (ex-COVID)",
+    "company": "UBER",
+    "metric": "total_trips",
+    "since": "2021Q1",
+    "n_quarters": 21,
+    "yoy_levels_r": 0.03651335892902893,
+    "deseason_best_lag": -1,
+    "deseason_r": -0.17508582413507243,
+    "deseason_n": 19,
+    "lags": {
+      "-1": [
+        -0.17508582413507243,
+        19
+      ],
+      "0": [
+        0.002243971669193695,
+        20
+      ],
+      "1": [
+        0.003443232104096339,
+        19
+      ]
+    },
+    "ci95": [
+      -0.4933747117115319,
+      0.21199994423925148
+    ],
+    "p_value": 0.3572,
+    "ci_excludes_zero": false
+  },
+  {
+    "label": "UBER Mobility GB",
+    "company": "UBER",
+    "metric": "mobility_gross_bookings",
+    "since": null,
+    "n_quarters": 24,
+    "yoy_levels_r": 0.9864351694824862,
+    "deseason_best_lag": 0,
+    "deseason_r": 0.9842460628196465,
+    "deseason_n": 23,
+    "lags": {
+      "-1": [
+        -0.1007152426167975,
+        22
+      ],
+      "0": [
+        0.9842460628196465,
+        23
+      ],
+      "1": [
+        -0.04356893314673337,
+        22
+      ]
+    },
+    "ci95": [
+      0.9103832584683177,
+      0.9933858754955376
+    ],
+    "p_value": 0.0,
+    "ci_excludes_zero": true
+  },
+  {
+    "label": "UBER Mobility GB (ex-COVID)",
+    "company": "UBER",
+    "metric": "mobility_gross_bookings",
+    "since": "2021Q1",
+    "n_quarters": 21,
+    "yoy_levels_r": 0.9155085907651926,
+    "deseason_best_lag": 0,
+    "deseason_r": 0.8491810697726534,
+    "deseason_n": 20,
+    "lags": {
+      "-1": [
+        -0.012644509233423742,
+        19
+      ],
+      "0": [
+        0.8491810697726534,
+        20
+      ],
+      "1": [
+        0.01431541631068056,
+        19
+      ]
+    },
+    "ci95": [
+      0.7637934523012746,
+      0.9095080306975716
+    ],
+    "p_value": 0.0,
+    "ci_excludes_zero": true
+  },
+  {
+    "label": "LYFT Rides",
+    "company": "LYFT",
+    "metric": "rides",
+    "since": null,
+    "n_quarters": 10,
+    "yoy_levels_r": -0.357908839015578,
+    "deseason_best_lag": -1,
+    "deseason_r": 0.5577147657606221,
+    "deseason_n": 8,
+    "lags": {
+      "-1": [
+        0.5577147657606221,
+        8
+      ],
+      "0": [
+        -0.11980898570549162,
+        9
+      ],
+      "1": [
+        -0.4274484779733383,
+        8
+      ]
+    },
+    "ci95": [
+      -0.6027495720719113,
+      0.9760391324703888
+    ],
+    "p_value": 0.196,
+    "ci_excludes_zero": false
+  }
+]
