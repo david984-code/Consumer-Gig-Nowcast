@@ -143,7 +143,7 @@ def test_bridge(bridge: dict) -> dict:
         "lags": {k: (float(r), n) for k, (r, n) in lags.items()},
     }
     if best["n"] >= 5 and not np.isnan(best["r"]):
-        pair = pd.DataFrame({"sig": gn, "rep": gr.shift(-best["lag"])}).dropna()
+        pair = pd.DataFrame({"sig": gn, "rep": gr.shift(-int(best["lag"]))}).dropna()
         lo, hi, p = _block_bootstrap_ci(pair["sig"].to_numpy(), pair["rep"].to_numpy())
         res.update(ci95=[float(lo), float(hi)], p_value=float(p),
                    ci_excludes_zero=bool(lo > 0 or hi < 0))

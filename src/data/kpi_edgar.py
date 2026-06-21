@@ -13,6 +13,7 @@ contradict it). SEC requires a declared User-Agent with contact info.
 from __future__ import annotations
 
 import json
+import math
 import re
 from io import StringIO
 
@@ -162,6 +163,8 @@ def _num(tok: str) -> float | None:
         v = float(tok)
     except ValueError:
         return None
+    if not math.isfinite(v):  # reject 'nan'/'inf' strings that float() accepts
+        return None
     return -v if neg else v
 
 
@@ -258,10 +261,21 @@ def _prior_period(period: str) -> str:
 _DASH_LABELS = {"Total Orders": "total_orders", "Marketplace GOV": "marketplace_gov"}
 
 
+def _trailing_periods(end_period: str, n: int) -> list[str]:
+    """The n quarters ending at end_period, oldest first (e.g. trend columns)."""
+    y, q = int(end_period[:4]), int(end_period[-1])
+    out = []
+    for k in range(n):
+        qq, yy = q - (n - 1 - k), y
+        while qq < 1:
+            qq, yy = qq + 4, yy - 1
+        out.append(f"{yy}Q{qq}")
+    return out
+
+
 def _extract_dash(url: str, period: str) -> dict[str, dict[str, float]]:
     r = requests.get(url, headers=_UA, timeout=30)
     r.raise_for_status()
-    y, q = int(period[:4]), int(period[-1])
     out: dict[str, dict[str, float]] = {}
     for tbl in pd.read_html(StringIO(r.text)):
         flat = " ".join(map(str, tbl.values.flatten()))
@@ -275,12 +289,7 @@ def _extract_dash(url: str, period: str) -> dict[str, dict[str, float]]:
             if not metric:
                 continue
             nums = [v for c in ded[1:] if (v := _num(c)) is not None and abs(v) >= 50]
-            pmap = {}
-            for k, val in enumerate(nums):
-                qq, yy = q - (len(nums) - 1 - k), y
-                while qq < 1:
-                    qq, yy = qq + 4, yy - 1
-                pmap[f"{yy}Q{qq}"] = val
+            pmap = dict(zip(_trailing_periods(period, len(nums)), nums, strict=True))
             if pmap:
                 out[metric] = pmap
         return out
@@ -348,17 +357,27 @@ def fetch(company: str) -> pd.DataFrame:
                     for per, val in pmap.items():
                         add(per, metric, val, url)
 
-    def consensus(vals: list[tuple[float, str]]) -> tuple[float, int]:
-        best, best_n = vals[0][0], 0
-        for v, _ in vals:
-            n = len({u for v2, u in vals if _close(v, v2)})
-            if n > best_n:
-                best, best_n = v, n
-        return best, best_n
+    rows = _triangulate(obs, company)
+    return pd.DataFrame(rows).sort_values(["metric", "period"]).reset_index(drop=True)
 
+
+def _consensus(vals: list[tuple[float, str]]) -> tuple[float, int]:
+    """Value backed by the most distinct releases, and that release count."""
+    best, best_n = vals[0][0], 0
+    for v, _ in vals:
+        n = len({u for v2, u in vals if _close(v, v2)})
+        if n > best_n:
+            best, best_n = v, n
+    return best, best_n
+
+
+def _triangulate(
+    obs: dict[tuple[str, str], list[tuple[float, str]]], ticker: str
+) -> list[dict]:
+    """Anchor/trust/verify pooled observations. Pure -> unit-tested directly."""
     anchor: dict[tuple[str, str], float] = {}
     for key, vals in obs.items():
-        val, n = consensus(vals)
+        val, n = _consensus(vals)
         if n >= 2:
             anchor[key] = val
 
@@ -367,16 +386,16 @@ def fetch(company: str) -> pd.DataFrame:
 
     rows = []
     for (period, metric), vals in obs.items():
-        val, _ = consensus(vals)
+        val, _ = _consensus(vals)
         src = next((u for v, u in vals if _close(v, val)), vals[0][1])
         verified = (period, metric) in anchor or any(
             u in trusted and _close(v, val) for v, u in vals
         )
         rows.append({
-            "ticker": company, "period": period, "metric": metric,
+            "ticker": ticker, "period": period, "metric": metric,
             "value": val, "source_url": src, "verified": verified,
         })
-    return pd.DataFrame(rows).sort_values(["metric", "period"]).reset_index(drop=True)
+    return rows
 
 
 _UNITS = {

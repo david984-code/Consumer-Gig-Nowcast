@@ -24,8 +24,9 @@ def nyc_quarterly(force: bool = False) -> pd.DataFrame:
     """
     monthly = nyc_tlc.fetch(force=force)
 
-    counts = monthly.notna().groupby(monthly.index.to_period("Q")).sum()
-    qsum = monthly.groupby(monthly.index.to_period("Q")).sum(min_count=1)
+    quarter = pd.DatetimeIndex(monthly.index).to_period("Q")
+    counts = monthly.notna().groupby(quarter).sum()
+    qsum = monthly.groupby(quarter).sum(min_count=1)
     complete = (counts == 3).all(axis=1)
     qsum = qsum[complete]
 

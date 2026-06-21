@@ -54,7 +54,7 @@ def fetch(force: bool = False) -> pd.DataFrame:
 def quarterly(ticker: str, force: bool = False) -> pd.Series:
     """Search interest as a quarterly mean, indexed 'YYYYQn' to match KPIs."""
     s = fetch(force=force)[ticker].dropna()
-    q = s.groupby(s.index.to_period("Q")).mean()
+    q = s.groupby(pd.DatetimeIndex(s.index).to_period("Q")).mean()
     q.index = q.index.astype(str)
     q.index.name = "period"
     return q

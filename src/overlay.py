@@ -32,7 +32,7 @@ _N_PERM = 2000
 _BLOCK = 2
 
 
-def _entry_dates(periods: list[str], idx: pd.DatetimeIndex) -> list[pd.Timestamp]:
+def _entry_dates(periods: list[str], idx: pd.Index) -> list[pd.Timestamp]:
     out = []
     for p in periods:
         qend = pd.Period(p, freq="Q").end_time
