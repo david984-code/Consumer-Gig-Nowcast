@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import re
 from io import StringIO
 
@@ -24,7 +25,8 @@ import config
 
 from .net import network_retry
 
-_UA = {"User-Agent": "David Shaltakoff research dns817@gmail.com"}
+# SEC asks for a declared User-Agent with contact info; set SEC_UA in your .env.
+_UA = {"User-Agent": os.environ.get("SEC_UA", "consumer-gig-nowcast research (set SEC_UA)")}
 _A = "https://www.sec.gov/Archives/edgar/data"
 _SUB = "https://data.sec.gov/submissions"
 _CIK = {"UBER": 1543151, "LYFT": 1759509, "DASH": 1792789}
