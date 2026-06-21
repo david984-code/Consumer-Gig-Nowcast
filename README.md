@@ -1,5 +1,7 @@
 # Consumer Gig-Economy Nowcast (UBER · LYFT · DASH)
 
+[![CI](https://github.com/david984-code/Consumer-Gig-Nowcast/actions/workflows/ci.yml/badge.svg)](https://github.com/david984-code/Consumer-Gig-Nowcast/actions/workflows/ci.yml)
+
 A research project building a sector specialist's edge on the gig-economy names:
 nowcast the KPIs the Street models from **free, out-of-the-box alt-data**, and
 hold a defensible view on whether the next print confirms the thesis.
