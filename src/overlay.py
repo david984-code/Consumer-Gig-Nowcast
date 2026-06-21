@@ -27,7 +27,7 @@ import config
 from .data import prices as prices_mod
 from .walkforward import oos_predictions
 
-_HOLD_LAG_DAYS = 40   # quarter-end -> signal actionable (TLC publication latency)
+_HOLD_LAG_DAYS = 40  # quarter-end -> signal actionable (TLC publication latency)
 _N_PERM = 2000
 _BLOCK = 2
 
@@ -57,12 +57,14 @@ def _quarterly_returns() -> tuple[pd.DataFrame, float]:
             continue
         r_u = px["UBER"].asof(b) / px["UBER"].asof(a) - 1
         r_s = px["SPY"].asof(b) / px["SPY"].asof(a) - 1
-        rows.append({
-            "period": period,
-            "on": bool(pred.loc[period, "pred"] > 0),
-            "uber": r_u,
-            "hedged": r_u - beta * r_s,   # market-neutral spread return
-        })
+        rows.append(
+            {
+                "period": period,
+                "on": bool(pred.loc[period, "pred"] > 0),
+                "uber": r_u,
+                "hedged": r_u - beta * r_s,  # market-neutral spread return
+            }
+        )
     return pd.DataFrame(rows).set_index("period"), beta
 
 
@@ -74,8 +76,12 @@ def _stats(q: np.ndarray) -> dict:
     ann_vol = q.std(ddof=1) * np.sqrt(4)
     curve = np.cumprod(1 + q)
     max_dd = float((curve / np.maximum.accumulate(curve) - 1).min())
-    return {"ann_return": float(ann_ret), "ann_vol": float(ann_vol),
-            "sharpe": float(ann_ret / ann_vol), "max_dd": max_dd}
+    return {
+        "ann_return": float(ann_ret),
+        "ann_vol": float(ann_vol),
+        "sharpe": float(ann_ret / ann_vol),
+        "max_dd": max_dd,
+    }
 
 
 def run() -> dict:
@@ -83,9 +89,9 @@ def run() -> dict:
     on = df["on"].to_numpy()
     hedged = df["hedged"].to_numpy()
 
-    deployed = hedged[on]                          # only quarters we held
-    total = np.where(on, hedged, 0.0)              # incl. cash-drag quarters
-    bh = _stats(df["hedged"].to_numpy())           # always-hedged-long benchmark
+    deployed = hedged[on]  # only quarters we held
+    total = np.where(on, hedged, 0.0)  # incl. cash-drag quarters
+    bh = _stats(df["hedged"].to_numpy())  # always-hedged-long benchmark
 
     rng = np.random.default_rng(0)
     real_sharpe = _stats(total)["sharpe"]
@@ -107,13 +113,19 @@ def run() -> dict:
     sharpe_ci = [float(np.percentile(boot, 2.5)), float(np.percentile(boot, 97.5))]
 
     res = {
-        "beta_uber_spy": beta, "n_quarters": int(len(df)), "n_on": int(k),
+        "beta_uber_spy": beta,
+        "n_quarters": int(len(df)),
+        "n_on": int(k),
         "hit_rate_on": float((deployed > 0).mean()),
-        "deployed": _stats(deployed), "total": _stats(total), "benchmark_always": bh,
-        "permutation_p": p_perm, "sharpe_ci95": sharpe_ci,
+        "deployed": _stats(deployed),
+        "total": _stats(total),
+        "benchmark_always": bh,
+        "permutation_p": p_perm,
+        "sharpe_ci95": sharpe_ci,
     }
     _report(res)
     import json
+
     out = config.OUTPUT_DIR / "overlay.json"
     out.write_text(json.dumps(res, indent=2))
     print(f"\nWrote {out}")
@@ -123,18 +135,24 @@ def run() -> dict:
 def _report(r: dict) -> None:
     print("APPENDIX — UBER Mobility nowcast risk-overlay (beta-hedged, NOT alpha)")
     print("-" * 66)
-    print(f"  UBER beta vs SPY: {r['beta_uber_spy']:.2f}  |  "
-          f"{r['n_on']}/{r['n_quarters']} quarters deployed, "
-          f"hit rate {r['hit_rate_on']:.0%}")
+    print(
+        f"  UBER beta vs SPY: {r['beta_uber_spy']:.2f}  |  "
+        f"{r['n_on']}/{r['n_quarters']} quarters deployed, "
+        f"hit rate {r['hit_rate_on']:.0%}"
+    )
     d, t, b = r["deployed"], r["total"], r["benchmark_always"]
     print(f"  {'':14}{'ann.ret':>9}{'ann.vol':>9}{'Sharpe':>8}{'maxDD':>8}")
     for name, s in [("deployed", d), ("total(+drag)", t), ("always-long", b)]:
-        print(f"  {name:14}{s['ann_return']:>+9.1%}{s['ann_vol']:>9.1%}"
-              f"{s['sharpe']:>8.2f}{s['max_dd']:>+8.1%}")
-    print(f"  total Sharpe 95% block-bootstrap CI : "
-          f"[{r['sharpe_ci95'][0]:+.2f}, {r['sharpe_ci95'][1]:+.2f}]")
+        print(
+            f"  {name:14}{s['ann_return']:>+9.1%}{s['ann_vol']:>9.1%}"
+            f"{s['sharpe']:>8.2f}{s['max_dd']:>+8.1%}"
+        )
+    print(
+        f"  total Sharpe 95% block-bootstrap CI : "
+        f"[{r['sharpe_ci95'][0]:+.2f}, {r['sharpe_ci95'][1]:+.2f}]"
+    )
     print(f"  permutation p (vs random same-on-rate): {r['permutation_p']:.3f}")
-    sig = (r["sharpe_ci95"][0] > 0 and r["permutation_p"] < 0.05)
+    sig = r["sharpe_ci95"][0] > 0 and r["permutation_p"] < 0.05
     msg = "overlay adds risk-adjusted value" if sig else "NOT statistically established (small n)"
     print(f"  -> {msg}")
 

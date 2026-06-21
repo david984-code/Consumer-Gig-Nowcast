@@ -89,9 +89,7 @@ def fetch(force: bool = False) -> pd.DataFrame:
     raw["date"] = pd.to_datetime(
         dict(year=raw["year"], month=raw["month"], day=1)
     ) + pd.offsets.MonthEnd(0)
-    monthly = (
-        raw.groupby(["date", "company"])["trips"].sum().unstack("company").sort_index()
-    )
+    monthly = raw.groupby(["date", "company"])["trips"].sum().unstack("company").sort_index()
     monthly = monthly[monthly.index >= config.START_DATE]
     monthly.index.name = "date"
 

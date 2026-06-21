@@ -5,5 +5,15 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .pytest_cache/
-# Cached fetches are reproducible; keep the repo light.
+
+# Generated artifacts + reproducible caches (kept out of the repo).
+# Exception: data/kpi_ground_truth.csv is the curated, verified prediction
+# target -- expensive to regenerate (many EDGAR hits) -- so it stays tracked.
+outputs/
 data/nyc_tlc_trips.csv
+data/prices.csv
+data/google_trends.csv
+data/edgar_releases.json
+*.parquet
+*.pkl
+*.db

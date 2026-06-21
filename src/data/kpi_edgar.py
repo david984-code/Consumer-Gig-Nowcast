@@ -31,10 +31,18 @@ _RELEASE_CACHE = "edgar_releases.json"  # under config.DATA_DIR
 # Filing month -> (fiscal quarter, year offset). These two report on a fixed
 # calendar: Q4/FY in Jan-Feb, Q1 in Apr-May, Q2 in Jul-Aug, Q3 in Oct-Nov.
 _MONTH_TO_Q = {
-    1: ("Q4", -1), 2: ("Q4", -1), 3: ("Q4", -1),
-    4: ("Q1", 0), 5: ("Q1", 0), 6: ("Q1", 0),
-    7: ("Q2", 0), 8: ("Q2", 0), 9: ("Q2", 0),
-    10: ("Q3", 0), 11: ("Q3", 0), 12: ("Q3", 0),
+    1: ("Q4", -1),
+    2: ("Q4", -1),
+    3: ("Q4", -1),
+    4: ("Q1", 0),
+    5: ("Q1", 0),
+    6: ("Q1", 0),
+    7: ("Q2", 0),
+    8: ("Q2", 0),
+    9: ("Q2", 0),
+    10: ("Q3", 0),
+    11: ("Q3", 0),
+    12: ("Q3", 0),
 }
 
 
@@ -53,8 +61,12 @@ def _earnings_8ks(cik: int) -> list[tuple[str, str, str]]:
     out = []
     for b in blocks:
         for form, date, items, acc, doc in zip(
-            b["form"], b["filingDate"], b["items"],
-            b["accessionNumber"], b["primaryDocument"], strict=True,
+            b["form"],
+            b["filingDate"],
+            b["items"],
+            b["accessionNumber"],
+            b["primaryDocument"],
+            strict=True,
         ):
             if form == "8-K" and "2.02" in items:
                 out.append((date, acc.replace("-", ""), doc))
@@ -229,8 +241,10 @@ def _extract_legacy(url: str) -> dict[str, dict[str, float]]:
             yr_hits = sum(bool(re.fullmatch(r"20\d\d", c.replace(".0", ""))) for c in cells)
             pr_hits = sum(c in _QSET or c == "Total" for c in cells)
             if yr_hits >= 2 and not any(years):
-                years = [c.replace(".0", "") if re.fullmatch(r"20\d\d", c.replace(".0", ""))
-                         else None for c in cells]
+                years = [
+                    c.replace(".0", "") if re.fullmatch(r"20\d\d", c.replace(".0", "")) else None
+                    for c in cells
+                ]
             if pr_hits >= 2 and not any(periods):
                 periods = [c if (c in _QSET or c == "Total") else None for c in cells]
         if not any(years) or not any(periods):
@@ -282,8 +296,7 @@ def _extract_dash(url: str, period: str) -> dict[str, dict[str, float]]:
         if "Total Orders" not in flat or "Marketplace GOV" not in flat:
             continue
         for _, row in tbl.iterrows():
-            cells = [re.sub(r"\s+", " ", str(c)).strip() for c in row.values
-                     if str(c) != "nan"]
+            cells = [re.sub(r"\s+", " ", str(c)).strip() for c in row.values if str(c) != "nan"]
             ded = _ordered_distinct_str(cells)
             metric = _DASH_LABELS.get(ded[0]) if ded else None
             if not metric:
@@ -371,9 +384,7 @@ def _consensus(vals: list[tuple[float, str]]) -> tuple[float, int]:
     return best, best_n
 
 
-def _triangulate(
-    obs: dict[tuple[str, str], list[tuple[float, str]]], ticker: str
-) -> list[dict]:
+def _triangulate(obs: dict[tuple[str, str], list[tuple[float, str]]], ticker: str) -> list[dict]:
     """Anchor/trust/verify pooled observations. Pure -> unit-tested directly."""
     anchor: dict[tuple[str, str], float] = {}
     for key, vals in obs.items():
@@ -381,8 +392,7 @@ def _triangulate(
         if n >= 2:
             anchor[key] = val
 
-    trusted = {u for key, val in anchor.items()
-               for v, u in obs[key] if _close(v, val)}
+    trusted = {u for key, val in anchor.items() for v, u in obs[key] if _close(v, val)}
 
     rows = []
     for (period, metric), vals in obs.items():
@@ -391,10 +401,16 @@ def _triangulate(
         verified = (period, metric) in anchor or any(
             u in trusted and _close(v, val) for v, u in vals
         )
-        rows.append({
-            "ticker": ticker, "period": period, "metric": metric,
-            "value": val, "source_url": src, "verified": verified,
-        })
+        rows.append(
+            {
+                "ticker": ticker,
+                "period": period,
+                "metric": metric,
+                "value": val,
+                "source_url": src,
+                "verified": verified,
+            }
+        )
     return rows
 
 
@@ -415,9 +431,7 @@ def build() -> pd.DataFrame:
     Unverified rows (a value no other release corroborates) are dropped from the
     ground truth and reported, never silently included.
     """
-    raw = pd.concat(
-        [fetch("UBER"), fetch("LYFT"), fetch("DASH")], ignore_index=True
-    )
+    raw = pd.concat([fetch("UBER"), fetch("LYFT"), fetch("DASH")], ignore_index=True)
     dropped = raw[~raw["verified"]]
     if not dropped.empty:
         print("Dropped (failed year-ago cross-check, NOT written):")

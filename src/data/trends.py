@@ -18,8 +18,7 @@ _NAME = "google_trends"
 TERMS = {"DASH": "DoorDash"}
 
 
-@retry(reraise=True, stop=stop_after_attempt(3),
-       wait=wait_exponential(multiplier=5, min=5, max=30))
+@retry(reraise=True, stop=stop_after_attempt(3), wait=wait_exponential(multiplier=5, min=5, max=30))
 def _interest(pytrends, term: str, timeframe: str) -> pd.Series:
     pytrends.build_payload([term], timeframe=timeframe, geo="US")
     df = pytrends.interest_over_time()

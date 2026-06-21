@@ -24,7 +24,7 @@ def test_deseasonalized_growth_strips_seasonality_and_trend():
     vals = [np.exp(0.03 * t) * seasonal[int(p[-1])] for t, p in enumerate(periods)]
     s = pd.Series(vals, index=periods)
     g = nc._deseasonalized_growth(s)
-    assert g.std() < 1e-9          # no seasonal/trend wobble survives
+    assert g.std() < 1e-9  # no seasonal/trend wobble survives
     assert abs(g.mean() - 0.03) < 1e-6
 
 
@@ -46,5 +46,5 @@ def test_block_bootstrap_ci_independent_spans_zero():
     a = rng.normal(size=60)
     b = rng.normal(size=60)
     lo, hi, p = nc._block_bootstrap_ci(a, b)
-    assert lo < 0 < hi              # no signal -> CI straddles zero
+    assert lo < 0 < hi  # no signal -> CI straddles zero
     assert p > 0.05

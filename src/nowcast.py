@@ -30,19 +30,40 @@ from .data import trends
 # growth; "trends" bridges use Google search interest (the only proxy we have for
 # DoorDash, which has no municipal volume dataset).
 _BRIDGES = [
-    {"label": "UBER total Trips", "signal": "nyc", "ticker": "UBER",
-     "metric": "total_trips"},
-    {"label": "UBER total Trips (ex-COVID)", "signal": "nyc", "ticker": "UBER",
-     "metric": "total_trips", "since": "2021Q1"},
-    {"label": "UBER Mobility GB", "signal": "nyc", "ticker": "UBER",
-     "metric": "mobility_gross_bookings"},
-    {"label": "UBER Mobility GB (ex-COVID)", "signal": "nyc", "ticker": "UBER",
-     "metric": "mobility_gross_bookings", "since": "2021Q1"},
+    {"label": "UBER total Trips", "signal": "nyc", "ticker": "UBER", "metric": "total_trips"},
+    {
+        "label": "UBER total Trips (ex-COVID)",
+        "signal": "nyc",
+        "ticker": "UBER",
+        "metric": "total_trips",
+        "since": "2021Q1",
+    },
+    {
+        "label": "UBER Mobility GB",
+        "signal": "nyc",
+        "ticker": "UBER",
+        "metric": "mobility_gross_bookings",
+    },
+    {
+        "label": "UBER Mobility GB (ex-COVID)",
+        "signal": "nyc",
+        "ticker": "UBER",
+        "metric": "mobility_gross_bookings",
+        "since": "2021Q1",
+    },
     {"label": "LYFT Rides", "signal": "nyc", "ticker": "LYFT", "metric": "rides"},
-    {"label": "DASH Total Orders (Trends)", "signal": "trends", "ticker": "DASH",
-     "metric": "total_orders"},
-    {"label": "DASH Marketplace GOV (Trends)", "signal": "trends", "ticker": "DASH",
-     "metric": "marketplace_gov"},
+    {
+        "label": "DASH Total Orders (Trends)",
+        "signal": "trends",
+        "ticker": "DASH",
+        "metric": "total_orders",
+    },
+    {
+        "label": "DASH Marketplace GOV (Trends)",
+        "signal": "trends",
+        "ticker": "DASH",
+        "metric": "marketplace_gov",
+    },
 ]
 _N_BOOT = 5000
 _BLOCK = 2  # quarters per bootstrap block (~6 months)
@@ -145,8 +166,9 @@ def test_bridge(bridge: dict) -> dict:
     if best["n"] >= 5 and not np.isnan(best["r"]):
         pair = pd.DataFrame({"sig": gn, "rep": gr.shift(-int(best["lag"]))}).dropna()
         lo, hi, p = _block_bootstrap_ci(pair["sig"].to_numpy(), pair["rep"].to_numpy())
-        res.update(ci95=[float(lo), float(hi)], p_value=float(p),
-                   ci_excludes_zero=bool(lo > 0 or hi < 0))
+        res.update(
+            ci95=[float(lo), float(hi)], p_value=float(p), ci_excludes_zero=bool(lo > 0 or hi < 0)
+        )
     return res
 
 
@@ -154,13 +176,14 @@ def _report(r: dict) -> None:
     src = "NYC trips" if r["signal"] == "nyc" else "Trends"
     print(f"\n===== {r['label']}: {src} -> {r['company']} {r['metric']} =====")
     print(f"  overlap: n = {r['n_quarters']} quarters")
-    print(f"  levels-of-YoY r        = {r['yoy_levels_r']:+.2f}   "
-          f"(co-trend inflated; foil only)")
+    print(f"  levels-of-YoY r        = {r['yoy_levels_r']:+.2f}   (co-trend inflated; foil only)")
     if r["deseason_r"] is None:
         print("  deseasonalized growth  = insufficient history for a read")
         return
-    print(f"  deseasonalized QoQ r   = {r['deseason_r']:+.2f}   "
-          f"(HEADLINE, lag={r['deseason_best_lag']}q, n={r['deseason_n']})")
+    print(
+        f"  deseasonalized QoQ r   = {r['deseason_r']:+.2f}   "
+        f"(HEADLINE, lag={r['deseason_best_lag']}q, n={r['deseason_n']})"
+    )
     if "ci95" in r:
         lo, hi = r["ci95"]
         verdict = "EXCLUDES 0 (signal)" if r["ci_excludes_zero"] else "includes 0 (no signal)"
@@ -185,6 +208,7 @@ def run() -> list[dict]:
         print(f"  {r['label']:30} r={rr_s}  CI={ci_s}  n={r['deseason_n']:>2}  {flag}")
 
     import json
+
     out = config.OUTPUT_DIR / "nowcast_results.json"
     out.write_text(json.dumps(results, indent=2))
     print(f"\nWrote {out}")

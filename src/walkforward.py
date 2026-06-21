@@ -52,12 +52,14 @@ def oos_predictions(metric: str = "mobility_gross_bookings") -> pd.DataFrame:
         if len(train) < 6 or train["nyc"].std() == 0:
             continue
         b, a = np.polyfit(train["nyc"], train["rep"], 1)  # rep ~ a + b*nyc
-        recs.append({
-            "period": common[t],
-            "pred": a + b * gn.iloc[t - 1],   # growth into quarter t (known now)
-            "actual": gr.iloc[t - 1],         # actual reported growth for t
-            "baseline": train["rep"].mean(),
-        })
+        recs.append(
+            {
+                "period": common[t],
+                "pred": a + b * gn.iloc[t - 1],  # growth into quarter t (known now)
+                "actual": gr.iloc[t - 1],  # actual reported growth for t
+                "baseline": train["rep"].mean(),
+            }
+        )
     return pd.DataFrame(recs).set_index("period")
 
 
@@ -87,8 +89,10 @@ def _report(r: dict) -> None:
     print("-" * 60)
     print(f"  test quarters : {r['n_test']}  ({r['test_span'][0]}..{r['test_span'][1]})")
     print(f"  OOS corr(pred, actual) : {r['oos_r']:+.2f}")
-    print(f"  RMSE model / baseline  : {r['rmse_model']:.3f} / {r['rmse_baseline']:.3f}"
-          f"  ({r['rmse_improvement']:+.0%} vs no-skill)")
+    print(
+        f"  RMSE model / baseline  : {r['rmse_model']:.3f} / {r['rmse_baseline']:.3f}"
+        f"  ({r['rmse_improvement']:+.0%} vs no-skill)"
+    )
     print(f"  direction hit rate     : {r['direction_hit_rate']:.0%}")
     verdict = (
         "holds out-of-sample"
@@ -100,6 +104,7 @@ def _report(r: dict) -> None:
 
 if __name__ == "__main__":
     import json
+
     res = walk_forward()
     _report(res)
     out = config.OUTPUT_DIR / "walkforward.json"

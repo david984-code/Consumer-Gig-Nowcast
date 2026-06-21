@@ -15,9 +15,7 @@ network_retry = retry(
     reraise=True,
     stop=stop_after_attempt(4),
     wait=wait_exponential(multiplier=1, min=1, max=20),
-    retry=retry_if_exception_type(
-        (requests.RequestException, ConnectionError, TimeoutError)
-    ),
+    retry=retry_if_exception_type((requests.RequestException, ConnectionError, TimeoutError)),
 )
 
 # For yfinance (raises assorted exception types); retry broadly with backoff.
