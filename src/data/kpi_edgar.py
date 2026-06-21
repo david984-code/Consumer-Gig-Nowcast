@@ -22,6 +22,8 @@ import requests
 
 import config
 
+from .net import network_retry
+
 _UA = {"User-Agent": "David Shaltakoff research dns817@gmail.com"}
 _A = "https://www.sec.gov/Archives/edgar/data"
 _SUB = "https://data.sec.gov/submissions"
@@ -46,6 +48,7 @@ _MONTH_TO_Q = {
 }
 
 
+@network_retry
 def _get(url: str) -> requests.Response:
     r = requests.get(url, headers=_UA, timeout=30)
     r.raise_for_status()
@@ -195,8 +198,7 @@ def _extract(url: str, metrics: dict[str, str]) -> dict[str, list[float]]:
     the remaining sequence is the printed left-to-right column order. ``fetch``
     indexes into it per company via ``COLMAP``.
     """
-    r = requests.get(url, headers=_UA, timeout=30)
-    r.raise_for_status()
+    r = _get(url)
     found: dict[str, list[float]] = {}
     for tbl in pd.read_html(StringIO(r.text)):
         tbl = tbl.dropna(axis=1, how="all").dropna(axis=0, how="all")
@@ -225,8 +227,7 @@ _QSET = {"Q1", "Q2", "Q3", "Q4"}
 
 def _extract_legacy(url: str) -> dict[str, dict[str, float]]:
     """Return {metric: {period: value}} from a legacy Lyft trend table."""
-    r = requests.get(url, headers=_UA, timeout=30)
-    r.raise_for_status()
+    r = _get(url)
     out: dict[str, dict[str, float]] = {}
     for tbl in pd.read_html(StringIO(r.text)):
         flat = " ".join(map(str, tbl.values.flatten()))
@@ -288,8 +289,7 @@ def _trailing_periods(end_period: str, n: int) -> list[str]:
 
 
 def _extract_dash(url: str, period: str) -> dict[str, dict[str, float]]:
-    r = requests.get(url, headers=_UA, timeout=30)
-    r.raise_for_status()
+    r = _get(url)
     out: dict[str, dict[str, float]] = {}
     for tbl in pd.read_html(StringIO(r.text)):
         flat = " ".join(map(str, tbl.values.flatten()))
