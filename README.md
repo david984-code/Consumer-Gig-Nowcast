@@ -189,3 +189,16 @@ uv run pytest                         # tests; ruff/mypy are the rest of the gat
 
 - NYC TLC FHV Base Aggregate Report — `data.cityofnewyork.us` dataset `2v9c-2k7f`
 - (planned) Chicago TNP Trips, TSA throughput, Open-Meteo, Google Trends
+
+## Part of a series
+
+A free-data **consumer subsector reader** built to a consistent honest-numbers bar
+(validated signals + openly-reported nulls + a ruff/mypy/pytest CI gate):
+
+- **Gig (this repo)** — NYC TLC trips → Uber Mobility GB growth (OOS r≈0.98).
+- [Airlines-Alt-Data-Nowcast](https://github.com/david984-code/Airlines-Alt-Data-Nowcast)
+  — TSA throughput → carrier RPM growth (domestic carriers OOS r≈0.93–0.97).
+
+Recurring finding across both: free alt-data excels at *nowcasting the print* as a
+conviction input, while systematic tradeable pairs keep coming up empty — reported
+honestly rather than dressed up.
